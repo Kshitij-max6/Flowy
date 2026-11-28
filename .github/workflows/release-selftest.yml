@@ -2,7 +2,7 @@ name: Release scripts self-test
 
 # Re-runs the release scripts against simulated good and bad situations whenever they (or the workflows) change,
 # so a future edit cannot quietly break the release safety checks.
-# It also reads app/build.gradle.kts, gradle.properties, the updater and the docs, so changes to those re-run it too.
+# It also validates the Gradle wrapper and runs the updater JVM tests without signing secrets or uploading an APK.
 on:
   push:
     paths:
@@ -30,15 +30,27 @@ permissions:
 jobs:
   selftest:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
       - uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00 # v4.7.1
         with:
           distribution: temurin
           java-version: 17
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
       - name: Verify Gradle wrapper distribution and checksum
         run: ./gradlew --version
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3.2.2
+        with:
+          packages: ''
+      - name: Install Android platform for updater tests
+        run: |
+          sdkmanager --install "platforms;android-36" "build-tools;36.0.0"
+          yes | sdkmanager --licenses >/dev/null || true
+      - name: Run updater JVM tests
+        env:
+          UPDATE_REPO: Kshitij-max6/Flowy
+        run: ./gradlew :app:testDebugUnitTest --tests 'com.example.core.util.AppUpdate*' --stacktrace
       - name: Lint the workflows
         run: |
           bash <(curl -sSL https://raw.githubusercontent.com/rhysd/actionlint/v1.7.7/scripts/download-actionlint.bash) 1.7.7
