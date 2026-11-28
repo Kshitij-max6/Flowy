@@ -26,7 +26,7 @@ for f in "$WF"/*.yml "$WF"/*.yaml; do
     [[ "$action_ref" == ./* ]] && continue
     [[ "$action_ref" =~ ^[^@]+@[0-9a-f]{40}$ ]] \
       || err "Action is not pinned" "$b references '$action_ref'. Pin external actions to a full commit SHA and keep the release tag in a same-line comment."
-  done < <(sed -nE 's/^[[:space:]]*uses:[[:space:]]*([^[:space:]#]+).*/\1/p' "$f")
+  done < <(sed -nE 's/^[[:space:]]*-?[[:space:]]*uses:[[:space:]]*([^[:space:]#]+).*/\1/p' "$f")
   grep -Eq '^permissions:' "$f" || err "Permissions not explicit" "$b has no top-level 'permissions:' block, so it would inherit the repository default token rights."
   grep -Eq 'pull_request_target' "$f" && err "Dangerous trigger" "$b uses pull_request_target."
   grep -Eq 'secrets:[[:space:]]*inherit' "$f" && err "Secrets inherited" "$b uses 'secrets: inherit'. Pass the needed secrets by name."
