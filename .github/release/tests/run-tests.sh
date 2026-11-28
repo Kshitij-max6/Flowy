@@ -102,6 +102,8 @@ cw() { WF_DIR="$T/wf" REL_DIR="${REL_DIR_OVERRIDE:-$R}" bash "$R/check-workflows
 wfreset() { rm -rf "$T/wf"; cp -r "$ROOT/.github/workflows" "$T/wf"; }
 wfreset
 case_ "the real workflows satisfy the policy"           ok   'Workflow policy passed' cw
+wfreset; sed -i 's|actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2|actions/checkout@v4|' "$T/wf/build-apk.yml"
+case_ "a movable external action tag is rejected"       fail 'Action is not pinned' cw
 wfreset; sed -i "s/'v\[0-9\]+.\[0-9\]+.\[0-9\]+'/'v*'/" "$T/wf/release.yml"
 case_ "a loose 'v*' tag filter is rejected"            fail 'too loose' cw
 wfreset; sed -i '/^    tags:/,/^  workflow_dispatch:/d' "$T/wf/release.yml"
