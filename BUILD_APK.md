@@ -9,5 +9,6 @@ updated by another build and **must not be given to other people**. For real, up
 4. If the build complains about google-services.json, add your Firebase file as the
    repository secret GOOGLE_SERVICES_JSON_B64 (output of `base64 -w0 google-services.json`).
 
-Locally: install Android Studio, open this folder, Build > Build APK(s).
+Locally: install Android Studio with JDK 17 and Android SDK 36/build-tools 36.0.0, then run
+`./gradlew :app:assembleDebug`. The wrapper downloads Gradle 9.3.1 and verifies its official SHA-256 first.
 Create `debug.keystore` first (see the keytool step in the workflow) since it is git-ignored.

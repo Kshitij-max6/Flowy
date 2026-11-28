@@ -185,9 +185,9 @@ Safety nets: a database copy is saved right before each install and on first lau
 
 ## 10. Maintenance checklist
 
-* Upgrading Gradle/AGP/Kotlin/JDK/SDK: change `gradle-version`/`java-version`/`BUILD_TOOLS`/`platforms;android-N`
-  consistently in `release.yml`, `preflight.yml`, `build-apk.yml` (a `grep` for the old number finds them all), merge, let
-  *Build Flowly debug APK* and *Release preflight* pass, then release.
+* Upgrading Gradle/AGP/Kotlin/JDK/SDK: update the Gradle distribution URL and official SHA-256 in
+  `gradle/wrapper/gradle-wrapper.properties`, plugin versions in `gradle/libs.versions.toml`, and matching Java/SDK
+  values in the workflows. Run `Release scripts self-test` (which validates the wrapper), a debug build and preflight.
 * GitHub Actions: workflow actions are pinned to full commit SHAs, with the upstream release tag kept in a same-line comment so Dependabot (`.github/dependabot.yml`) can propose updates. Review each SHA change and its upstream release, let the self-test workflow pass, then merge; never replace a SHA with a movable tag.
 * Rotating signing secrets: only restore the *same* key; a different key is an identity change (section 2).
 * After editing anything in `.github/` or this file's contracts, `Release scripts self-test` must be green.
@@ -200,7 +200,7 @@ Safety nets: a database copy is saved right before each install and on first lau
   `perl`, `git`, `sha256sum`, `base64`. If any are missing it prints `BLOCKED` and exits with code 2 (not a test
   failure). On Windows use WSL/Ubuntu or just rely on the GitHub workflow.
 * Android SDK (`platform-tools`, `platforms;android-36`, `build-tools;36.0.0`) is only needed to build locally.
-  The project ships `gradle-wrapper.properties` but **not** `gradlew` or the wrapper JAR; CI uses Gradle 9.3.1 directly.
+  The checked-in Gradle 9.3.1 wrapper verifies the official binary distribution SHA-256 before use. CI build jobs use this wrapper.
 
 ## 12. Do not change without explicit approval
 

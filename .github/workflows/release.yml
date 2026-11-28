@@ -107,8 +107,6 @@ jobs:
           yes | sdkmanager --licenses >/dev/null || true
 
       - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
-        with:
-          gradle-version: 9.3.1
 
       # The debug signing config in app/build.gradle.kts points at this git-ignored file.
       - name: Debug keystore (only so Gradle can configure the debug signing config)
@@ -126,7 +124,7 @@ jobs:
       - name: Run the updater unit tests
         env:
           UPDATE_REPO: ${{ github.repository }}
-        run: gradle :app:testDebugUnitTest --tests 'com.example.core.util.AppUpdate*' --stacktrace
+        run: ./gradlew :app:testDebugUnitTest --tests 'com.example.core.util.AppUpdate*' --stacktrace
 
       - name: Build signed release APK
         env:
@@ -134,7 +132,7 @@ jobs:
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
           UPDATE_REPO: ${{ github.repository }}
-        run: gradle :app:assembleRelease --stacktrace
+        run: ./gradlew :app:assembleRelease --stacktrace
 
       - name: Name the APK and write its checksum
         id: assets
