@@ -188,7 +188,7 @@ Safety nets: a database copy is saved right before each install and on first lau
 * Upgrading Gradle/AGP/Kotlin/JDK/SDK: change `gradle-version`/`java-version`/`BUILD_TOOLS`/`platforms;android-N`
   consistently in `release.yml`, `preflight.yml`, `build-apk.yml` (a `grep` for the old number finds them all), merge, let
   *Build Flowly debug APK* and *Release preflight* pass, then release.
-* GitHub Actions: Dependabot (`.github/dependabot.yml`) opens weekly PRs for newer actions. Review, merge, re-run preflight.
+* GitHub Actions: workflow actions are pinned to full commit SHAs, with the upstream release tag kept in a same-line comment so Dependabot (`.github/dependabot.yml`) can propose updates. Review each SHA change and its upstream release, let the self-test workflow pass, then merge; never replace a SHA with a movable tag.
 * Rotating signing secrets: only restore the *same* key; a different key is an identity change (section 2).
 * After editing anything in `.github/` or this file's contracts, `Release scripts self-test` must be green.
 * `minSdk`/`targetSdk`: raising `minSdk` cuts off older phones from updates; check this deliberately.
