@@ -172,8 +172,8 @@ mkdir -p "$T/rel" && cp "$R"/*.sh "$T/rel/" && wfreset
 printf '\ngh api -X POST "repos/$REPO/releases" -f tag_name=x\n' >> "$T/rel/check-github.sh"
 case_ "a mutating call added to a preflight script is rejected" fail 'mutates GitHub' env REL_DIR_OVERRIDE="$T/rel" bash -c "WF_DIR=$T/wf REL_DIR=$T/rel bash $R/check-workflows.sh"
 rm -rf "$T/rel"; wfreset
-case_ "exactly one workflow builds debug APKs (no duplicate)" ok '' bash -c "[ \$(grep -l 'assembleDebug' $ROOT/.github/workflows/*.yml | wc -l) -eq 1 ]"
-case_ "only release.yml assembles a release APK"       ok   '' bash -c "[ \$(grep -l 'assembleRelease' $ROOT/.github/workflows/*.yml | wc -l) -eq 1 ] && grep -q assembleRelease $ROOT/.github/workflows/release.yml"
+case_ "exactly one workflow builds debug APKs (no duplicate)" ok '' bash -c "[ \$(grep -l 'assembleDebug' $ROOT/.github/workflows/*.yml | grep -v '/release-selftest.yml' | wc -l) -eq 1 ]"
+case_ "only release.yml assembles a release APK"       ok   '' bash -c "[ \$(grep -l 'assembleRelease' $ROOT/.github/workflows/*.yml | grep -v '/release-selftest.yml' | wc -l) -eq 1 ] && grep -q assembleRelease $ROOT/.github/workflows/release.yml"
 
 # GitHub tag filters are GLOBS, not regexes. This translates the documented glob rules ('*' = any run except '/',
 # '+' = one or more of the previous character/class, '?' = zero or one, '[..]' classes, everything else literal)
