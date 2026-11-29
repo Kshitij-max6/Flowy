@@ -18,7 +18,9 @@ import java.io.File
 import java.net.ConnectException
 import java.net.HttpURLConnection
 import java.net.SocketTimeoutException
+import java.net.URI
 import java.net.URL
+import java.util.Locale
 import java.net.UnknownHostException
 import java.security.MessageDigest
 import javax.net.ssl.SSLException
@@ -92,6 +94,62 @@ object AppUpdateManager {
     private val SHA256_HEX = Regex("[A-Fa-f0-9]{64}")
     // One `sha256sum` line: 64 hex digits, then (optionally) whitespace, an optional binary-mode `*`, and the file name.
     private val CHECKSUM_LINE = Regex("([A-Fa-f0-9]{64})(?:\\s+\\*?(\\S.*))?")
+
+    /**
+     * Initial asset URLs must be HTTPS on github.com. HTTPS redirects may stay on github.com or use
+     * GitHub's release asset hosts: release-assets.githubusercontent.com and objects.githubusercontent.com.
+     * No other scheme, host, port, user-info, or fragment is accepted.
+     */
+    private const val MAX_ASSET_REDIRECTS = 5
+    private val ASSET_REDIRECT_HOSTS = setOf(
+        "github.com",
+        "release-assets.githubusercontent.com",
+        "objects.githubusercontent.com"
+    )
+
+    internal fun validateAssetUrl(rawUrl: String, allowRedirectHosts: Boolean = false): URL? {
+        val uri = try {
+            URI(rawUrl)
+        } catch (_: Exception) {
+            return null
+        }
+        if (!uri.isAbsolute || uri.scheme?.equals("https", ignoreCase = true) != true) return null
+        if (uri.rawUserInfo != null || uri.rawFragment != null) return null
+        if (uri.port != -1 && uri.port != 443) return null
+        val path = uri.rawPath ?: return null
+        if (!path.startsWith("/")) return null
+        val host = uri.host?.lowercase(Locale.ROOT) ?: return null
+        val allowed = if (allowRedirectHosts) ASSET_REDIRECT_HOSTS else setOf("github.com")
+        if (host !in allowed) return null
+        return try { uri.toURL() } catch (_: Exception) { null }
+    }
+
+    /** Disables automatic redirects and checks each destination before opening it. */
+    internal fun followAssetRedirects(
+        rawUrl: String,
+        connectTimeoutMs: Int,
+        readTimeoutMs: Int,
+        userAgent: String,
+        openConnection: (URL) -> HttpURLConnection = { it.openConnection() as HttpURLConnection }
+    ): HttpURLConnection? {
+        var current = validateAssetUrl(rawUrl) ?: return null
+        for (redirectCount in 0..MAX_ASSET_REDIRECTS) {
+            val connection = openConnection(current).apply {
+                connectTimeout = connectTimeoutMs
+                readTimeout = readTimeoutMs
+                instanceFollowRedirects = false
+                setRequestProperty("User-Agent", userAgent)
+            }
+            val status = connection.responseCode
+            if (status !in 300..399) return connection
+            val location = connection.getHeaderField("Location")
+            connection.disconnect()
+            if (location.isNullOrBlank() || redirectCount == MAX_ASSET_REDIRECTS) return null
+            val next = try { current.toURI().resolve(location).toURL() } catch (_: Exception) { return null }
+            current = validateAssetUrl(next.toExternalForm(), allowRedirectHosts = true) ?: return null
+        }
+        return null
+    }
 
     internal const val MSG_BAD_REPO =
         "This build doesn't know which GitHub repository to check. Build it with the release workflow, or set flowly.updateRepo=owner/repo in gradle.properties"
@@ -183,12 +241,16 @@ object AppUpdateManager {
             return UpdateCheckResult.Failed("Release must contain exactly one APK named $expectedApkName")
         }
         val apkAsset = apkAssets.single()
-        if (apkAsset.optString("browser_download_url").isBlank()) {
-            return UpdateCheckResult.Failed("Release APK has no download URL")
-        }
+        val apkUrl = validateAssetUrl(apkAsset.optString("browser_download_url"))
+            ?: return UpdateCheckResult.Failed("Release APK URL must be a valid HTTPS GitHub release asset URL.")
+        val checksumUrl = if (shaAsset.isNullOrBlank()) null else
+            validateAssetUrl(shaAsset)
+                ?: return UpdateCheckResult.Failed("Release checksum URL must be a valid HTTPS GitHub release asset URL.")
 
         var sha = apkAsset.optString("digest").removePrefix("sha256:").takeIf { SHA256_HEX.matches(it) }
-        if (sha == null && !shaAsset.isNullOrBlank()) sha = fetchSha(shaAsset)?.takeIf { SHA256_HEX.matches(it) }
+        if (sha == null && checksumUrl != null) {
+            sha = fetchSha(checksumUrl.toExternalForm())?.takeIf { SHA256_HEX.matches(it) }
+        }
 
         val notes = json.optString("body")
         return UpdateCheckResult.Available(
@@ -196,7 +258,7 @@ object AppUpdateManager {
                 versionName = tag,
                 notes = notes.replace("[required]", "", ignoreCase = true).trim(),
                 required = notes.contains("[required]", ignoreCase = true),
-                apkUrl = apkAsset.optString("browser_download_url"),
+                apkUrl = apkUrl.toExternalForm(),
                 apkSizeBytes = apkAsset.optLong("size"),
                 sha256 = sha?.lowercase(),
                 releasePageUrl = json.optString("html_url")
@@ -232,14 +294,30 @@ object AppUpdateManager {
         return match.groupValues[1].lowercase()
     }
 
-    private fun fetchSha(url: String): String? = try {
-        // The checksum asset is named "<apk name>.sha256", so the APK it must describe is the URL's file name minus that suffix.
-        val apkName = url.substringBefore('?').substringAfterLast('/').removeSuffix(".sha256")
-        val conn = URL(url).openConnection() as HttpURLConnection
-        conn.connectTimeout = 10_000; conn.readTimeout = 15_000
-        if (conn.responseCode != 200) null
-        else parseChecksum(conn.inputStream.bufferedReader().use { it.readText() }, apkName)
-    } catch (_: Exception) { null }
+    internal fun fetchSha(
+        url: String,
+        openConnection: (URL) -> HttpURLConnection = { it.openConnection() as HttpURLConnection }
+    ): String? {
+        val validUrl = validateAssetUrl(url) ?: return null
+        val apkName = validUrl.path.substringAfterLast('/').removeSuffix(".sha256")
+        return try {
+            val conn = followAssetRedirects(
+                validUrl.toExternalForm(),
+                connectTimeoutMs = 10_000,
+                readTimeoutMs = 15_000,
+                userAgent = "Flowly-Android update checksum",
+                openConnection = openConnection
+            ) ?: return null
+            try {
+                if (conn.responseCode != 200) null
+                else parseChecksum(conn.inputStream.bufferedReader().use { it.readText() }, apkName)
+            } finally {
+                conn.disconnect()
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
 
     /**
      * Numeric semantic comparison, ignores suffixes like -beta. Anything that isn't a dotted number
@@ -270,17 +348,21 @@ object AppUpdateManager {
     ): DownloadResult = withContext(Dispatchers.IO) {
         val expected = info.sha256
             ?: return@withContext DownloadResult.Failed("This release has no checksum, so it can't be verified. Update was not installed.")
+        val assetUrl = validateAssetUrl(info.apkUrl)
+            ?: return@withContext DownloadResult.Failed("The release APK URL must be a valid HTTPS GitHub release asset URL.")
         val dir = File(context.cacheDir, "updates").apply { mkdirs() }
         dir.listFiles()?.forEach { it.delete() }
         val out = File(dir, "flowly-${info.versionName}.apk")
         try {
-            val conn = (URL(info.apkUrl).openConnection() as HttpURLConnection).apply {
-                connectTimeout = 15_000; readTimeout = 30_000
-                instanceFollowRedirects = true
-                setRequestProperty("User-Agent", "Flowly-Android/${BuildConfig.VERSION_NAME}")
-            }
-            if (conn.responseCode != 200) return@withContext DownloadResult.Failed("Download failed (${conn.responseCode})")
-            val total = conn.contentLengthLong.takeIf { it > 0 } ?: info.apkSizeBytes
+            val conn = followAssetRedirects(
+                assetUrl.toExternalForm(),
+                connectTimeoutMs = 15_000,
+                readTimeoutMs = 30_000,
+                userAgent = "Flowly-Android/${BuildConfig.VERSION_NAME}"
+            ) ?: return@withContext DownloadResult.Failed("The APK download redirected to an unsupported URL.")
+            try {
+                if (conn.responseCode != 200) return@withContext DownloadResult.Failed("Download failed (${conn.responseCode})")
+                val total = conn.contentLengthLong.takeIf { it > 0 } ?: info.apkSizeBytes
             val digest = MessageDigest.getInstance("SHA-256")
             var done = 0L
             conn.inputStream.use { input ->
@@ -305,7 +387,10 @@ object AppUpdateManager {
                 out.delete()
                 return@withContext DownloadResult.Failed(problem)
             }
-            DownloadResult.Ready(out)
+                DownloadResult.Ready(out)
+            } finally {
+                conn.disconnect()
+            }
         } catch (e: Exception) {
             out.delete()
             DownloadResult.Failed(e.localizedMessage ?: "Download failed")
