@@ -60,18 +60,24 @@ jobs:
       - name: Run the Gradle test lifecycle
         run: ./gradlew test --stacktrace
       - name: Run the complete Android debug unit test suite
+        if: always()
         run: ./gradlew :app:testDebugUnitTest --stacktrace
       - name: Attempt non-publishing debug APK assembly
+        if: always()
         continue-on-error: true
         run: ./gradlew :app:assembleDebug --stacktrace
       - name: Attempt non-publishing release APK assembly
+        if: always()
         continue-on-error: true
         run: ./gradlew :app:assembleRelease --stacktrace
       - name: ShellCheck release scripts
+        if: always()
         run: shellcheck --severity=error -x .github/release/*.sh .github/release/tests/*.sh
       - name: Lint the workflows
+        if: always()
         run: |
           bash <(curl -sSL https://raw.githubusercontent.com/rhysd/actionlint/v1.7.7/scripts/download-actionlint.bash) 1.7.7
           ./actionlint -ignore 'SC2012'
       - name: Run the release script tests
+        if: always()
         run: bash .github/release/tests/run-tests.sh
