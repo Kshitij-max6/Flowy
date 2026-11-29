@@ -67,14 +67,21 @@ jobs:
       - name: Run updater JVM tests independently
         if: always()
         run: ./gradlew :app:testDebugUnitTest --tests 'com.example.core.util.AppUpdate*' --stacktrace
-      - name: Attempt non-publishing debug APK assembly
+      - name: Compile release variant without signing
         if: always()
-        continue-on-error: true
+        run: ./gradlew :app:compileReleaseKotlin --stacktrace
+      - name: Build debug APK when a signing file is available
+        if: always() && hashFiles('debug.keystore') != ''
         run: ./gradlew :app:assembleDebug --stacktrace
-      - name: Attempt non-publishing release APK assembly
-        if: always()
-        continue-on-error: true
+      - name: Report debug APK build skipped
+        if: always() && hashFiles('debug.keystore') == ''
+        run: echo "::notice::Debug APK assembly skipped: this self-test intentionally has no debug signing key."
+      - name: Build release APK when a signing file is available
+        if: always() && hashFiles('my-upload-key.jks') != ''
         run: ./gradlew :app:assembleRelease --stacktrace
+      - name: Report release APK build skipped
+        if: always() && hashFiles('my-upload-key.jks') == ''
+        run: echo "::notice::Release APK assembly skipped: the production signing key is not provided to the self-test."
       - name: ShellCheck release scripts
         if: always()
         run: shellcheck --severity=error -x .github/release/*.sh .github/release/tests/*.sh
