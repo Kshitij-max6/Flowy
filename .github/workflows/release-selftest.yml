@@ -62,6 +62,9 @@ jobs:
       - name: Run the complete Android debug unit test suite
         if: always()
         run: ./gradlew :app:testDebugUnitTest --stacktrace
+      - name: Run updater JVM tests independently
+        if: always()
+        run: ./gradlew :app:testDebugUnitTest --tests 'com.example.core.util.AppUpdate*' --stacktrace
       - name: Attempt non-publishing debug APK assembly
         if: always()
         continue-on-error: true
