@@ -31,6 +31,50 @@ case_() {
 }
 section() { printf '\n== %s\n' "$1"; }
 
+# ---------------------------------------------------------------- self-test path filters
+section "self-test workflow path coverage"
+SELFTEST_WF="$ROOT/.github/workflows/release-selftest.yml"
+workflow_paths() {
+  awk -v event="$1" '
+    $0 == "  " event ":" { inside=1; next }
+    inside && /^  [A-Za-z_][A-Za-z0-9_-]*:/ { exit }
+    inside && /^[[:space:]]+- / {
+      sub(/^[[:space:]]+- /, "")
+      gsub(/\047/, "")
+      print
+    }
+  ' "$SELFTEST_WF"
+}
+workflow_path_matches() {
+  local event="$1" sample="$2" pattern
+  while IFS= read -r pattern; do
+    [[ "$sample" == $pattern ]] && return 0
+  done < <(workflow_paths "$event")
+  return 1
+}
+for event in push pull_request; do
+  for sample in \
+    ".github/release/check-static.sh" \
+    ".github/workflows/release.yml" \
+    ".github/dependabot.yml" \
+    "gradle/wrapper/gradle-wrapper.properties" \
+    "gradle/libs.versions.toml" \
+    "build.gradle.kts" \
+    "settings.gradle.kts" \
+    "gradle.properties" \
+    "gradlew" \
+    "gradlew.bat" \
+    "app/build.gradle.kts" \
+    "app/src/main/java/com/example/core/util/MultiEntryParser.kt" \
+    "app/src/test/java/com/example/core/util/MultiEntryParserTest.kt" \
+    "app/src/main/java/com/example/core/update/AppUpdateManager.kt" \
+    "app/src/test/java/com/example/core/util/AppUpdateManagerTest.kt" \
+    "RELEASING.md"; do
+    case_ "self-test path filter covers $event: $sample" ok '' workflow_path_matches "$event" "$sample"
+  done
+done
+case_ "self-test path filters skip unrelated README changes" fail '' workflow_path_matches push README.md
+
 # Every helper below runs the script under test with a default environment, then the caller's NAME=value overrides
 # (the later assignment wins).
 
@@ -102,6 +146,8 @@ cw() { WF_DIR="$T/wf" REL_DIR="${REL_DIR_OVERRIDE:-$R}" bash "$R/check-workflows
 wfreset() { rm -rf "$T/wf"; cp -r "$ROOT/.github/workflows" "$T/wf"; }
 wfreset
 case_ "the real workflows satisfy the policy"           ok   'Workflow policy passed' cw
+wfreset; sed -i 's|actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2|actions/checkout@v4|' "$T/wf/build-apk.yml"
+case_ "a movable external action tag is rejected"       fail 'Action is not pinned' cw
 wfreset; sed -i "s/'v\[0-9\]+.\[0-9\]+.\[0-9\]+'/'v*'/" "$T/wf/release.yml"
 case_ "a loose 'v*' tag filter is rejected"            fail 'too loose' cw
 wfreset; sed -i '/^    tags:/,/^  workflow_dispatch:/d' "$T/wf/release.yml"
@@ -128,8 +174,8 @@ mkdir -p "$T/rel" && cp "$R"/*.sh "$T/rel/" && wfreset
 printf '\ngh api -X POST "repos/$REPO/releases" -f tag_name=x\n' >> "$T/rel/check-github.sh"
 case_ "a mutating call added to a preflight script is rejected" fail 'mutates GitHub' env REL_DIR_OVERRIDE="$T/rel" bash -c "WF_DIR=$T/wf REL_DIR=$T/rel bash $R/check-workflows.sh"
 rm -rf "$T/rel"; wfreset
-case_ "exactly one workflow builds debug APKs (no duplicate)" ok '' bash -c "[ \$(grep -l 'assembleDebug' $ROOT/.github/workflows/*.yml | wc -l) -eq 1 ]"
-case_ "only release.yml assembles a release APK"       ok   '' bash -c "[ \$(grep -l 'assembleRelease' $ROOT/.github/workflows/*.yml | wc -l) -eq 1 ] && grep -q assembleRelease $ROOT/.github/workflows/release.yml"
+case_ "exactly one workflow builds debug APKs (no duplicate)" ok '' bash -c "[ \$(grep -l 'assembleDebug' $ROOT/.github/workflows/*.yml | grep -v '/release-selftest.yml' | wc -l) -eq 1 ]"
+case_ "only release.yml assembles a release APK"       ok   '' bash -c "[ \$(grep -l 'assembleRelease' $ROOT/.github/workflows/*.yml | grep -v '/release-selftest.yml' | wc -l) -eq 1 ] && grep -q assembleRelease $ROOT/.github/workflows/release.yml"
 
 # GitHub tag filters are GLOBS, not regexes. This translates the documented glob rules ('*' = any run except '/',
 # '+' = one or more of the previous character/class, '?' = zero or one, '[..]' classes, everything else literal)
