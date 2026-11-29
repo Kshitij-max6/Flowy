@@ -16,6 +16,42 @@ class MultiEntryParserTest {
     }
 
     @Test
+    fun trailingDateWordsStaySeparateFromDescriptionsAfterAmountRemoval() {
+        val dates = listOf(
+            "yesterday" to 1,
+            "kal" to 1,
+            "day before yesterday" to 2,
+            "parso" to 2,
+            "today" to 0,
+            "aaj" to 0
+        )
+
+        dates.forEach { (date, expectedDaysAgo) ->
+            val entries = MultiEntryParser.parse("chai 40 and auto 120 $date")
+            assertEquals("date: $date", 2, entries.size)
+            assertEquals("date: $date", "Chai", entries[0].description)
+            assertEquals("date: $date", 40.0, entries[0].amount, 0.0)
+            assertEquals("date: $date", expectedDaysAgo, entries[0].daysAgo)
+            assertEquals("date: $date", "Auto", entries[1].description)
+            assertEquals("date: $date", 120.0, entries[1].amount, 0.0)
+            assertEquals("date: $date", expectedDaysAgo, entries[1].daysAgo)
+        }
+    }
+
+    @Test
+    fun currencyAndMultiplierAmountsStaySeparatedFromTrailingDates() {
+        val entries = MultiEntryParser.parse("chai 40 rupees and auto 1.2k yesterday")
+
+        assertEquals(2, entries.size)
+        assertEquals("Chai", entries[0].description)
+        assertEquals(40.0, entries[0].amount, 0.0)
+        assertEquals("Auto", entries[1].description)
+        assertEquals(1200.0, entries[1].amount, 0.0)
+        assertEquals(1, entries[0].daysAgo)
+        assertEquals(1, entries[1].daysAgo)
+    }
+
+    @Test
     fun singleEntryIsNotMulti() {
         assertTrue(MultiEntryParser.parse("dinner at dhaba 450").isEmpty())
     }

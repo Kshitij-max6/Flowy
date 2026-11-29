@@ -18,7 +18,7 @@ data class ParsedEntry(
 object MultiEntryParser {
 
     private val SPLITTER = Regex("""\s*(?:(?<!\d),|,(?!\d)|;|\+|&|\band\b|\baur\b|\bphir\b|\bthen\b)\s*""", RegexOption.IGNORE_CASE)
-    private val AMOUNT = Regex("""(?:₹|rs\.?|inr)?\s*(\d{1,3}(?:,\d{2,3})+|\d+)(?:\.(\d{1,2}))?\s*(k\b)?\s*(?:₹|rs\b\.?|rupees|rupaye|/-)?""", RegexOption.IGNORE_CASE)
+    private val AMOUNT = Regex("""(?:₹|rs\.?|inr)?\s*(\d{1,3}(?:,\d{2,3})+|\d+)(?:\.(\d{1,2}))?(?:\s*(k\b))?(?:\s*(?:₹|rs\b\.?|rupees|rupaye|/-))?""", RegexOption.IGNORE_CASE)
 
     private val DATE_WORDS = listOf(
         "day before yesterday" to 2, "parso" to 2,
