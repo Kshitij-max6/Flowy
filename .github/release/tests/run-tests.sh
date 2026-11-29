@@ -65,6 +65,8 @@ for event in push pull_request; do
     "gradlew" \
     "gradlew.bat" \
     "app/build.gradle.kts" \
+    "app/src/main/java/com/example/core/util/MultiEntryParser.kt" \
+    "app/src/test/java/com/example/core/util/MultiEntryParserTest.kt" \
     "app/src/main/java/com/example/core/update/AppUpdateManager.kt" \
     "app/src/test/java/com/example/core/util/AppUpdateManagerTest.kt" \
     "RELEASING.md"; do

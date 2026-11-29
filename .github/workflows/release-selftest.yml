@@ -2,7 +2,7 @@ name: Release scripts self-test
 
 # Re-runs the release scripts against simulated good and bad situations whenever they (or the workflows) change,
 # so a future edit cannot quietly break the release safety checks.
-# It also validates the Gradle wrapper and runs the updater JVM tests without signing secrets or uploading an APK.
+# It also validates the Gradle wrapper, updater tests, and all application source/tests without signing secrets or uploading an APK.
 on:
   push:
     paths:
@@ -15,6 +15,7 @@ on:
       - 'settings.gradle*'
       - 'gradle.properties'
       - 'app/build.gradle*'
+      - 'app/src/**'
       - 'app/src/main/java/com/example/core/update/**'
       - 'app/src/test/java/com/example/core/util/AppUpdate*'
       - 'RELEASING.md'
@@ -29,6 +30,7 @@ on:
       - 'settings.gradle*'
       - 'gradle.properties'
       - 'app/build.gradle*'
+      - 'app/src/**'
       - 'app/src/main/java/com/example/core/update/**'
       - 'app/src/test/java/com/example/core/util/AppUpdate*'
       - 'RELEASING.md'
