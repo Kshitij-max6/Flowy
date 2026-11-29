@@ -62,6 +62,8 @@ for event in push pull_request; do
     "build.gradle.kts" \
     "settings.gradle.kts" \
     "gradle.properties" \
+    "gradlew" \
+    "gradlew.bat" \
     "app/build.gradle.kts" \
     "app/src/main/java/com/example/core/update/AppUpdateManager.kt" \
     "app/src/test/java/com/example/core/util/AppUpdateManagerTest.kt" \
