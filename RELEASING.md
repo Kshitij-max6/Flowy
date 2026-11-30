@@ -76,6 +76,12 @@ Outcomes:
   Nothing in the workflows does this for you; it is your explicit decision.
 * **Nobody outside you ever installed anything**: `BASELINE_CERT_SHA256` = `none`.
 
+**A published release that has no APK** (for example a tag-only historical release) cannot be compared, so preflight
+skips it with a warning and tries the next older release. If no published release has an APK, continuity rests on
+`BASELINE_CERT_SHA256` (required, a fingerprint or `none`) and, for a deliberate key change, `ACCEPT_SIGNER_CHANGE_TO`.
+If a release *does* list an APK, the strict comparison (signer, versionCode, checksum) always runs. A GitHub API,
+authentication or download failure is reported as such and stops the run; it is never treated as "no APK".
+
 Until these are decided, `Release preflight` fails with `Signing continuity is unresolved` or `The signing identity is
 not pinned`. That is intentional: it is the block, not a bug. Do not "fix" it by loosening the scripts.
 

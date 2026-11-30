@@ -2,7 +2,9 @@
 # Signing-identity and version continuity against the most recent published release:
 #  - its APK must be signed by the SAME certificate as the key restored for this release
 #  - the new versionCode must be higher than that APK's real versionCode
-#  - its published checksum must match its APK
+#  - its published checksum is compared with its APK (a mismatch, missing or unreadable checksum warns)
+#  - a published release with NO APK asset is skipped (older ones are tried); if none has an APK, the declared
+#    BASELINE_CERT_SHA256 (required) and ACCEPT_SIGNER_CHANGE_TO decide. API/auth/download failures always stop the run.
 #  - APKs distributed OUTSIDE GitHub Releases (e.g. sent to friends) are covered by BASELINE_CERT_SHA256
 # Env: REPO, TAG, CERT, NEW_CODE, BT (build-tools dir with apksigner + aapt2), GH_TOKEN,
 #      BASELINE_CERT_SHA256 (variable: 64-hex signer of already-distributed APKs, or the word "none"),
@@ -35,33 +37,73 @@ elif [ -n "$BASE" ]; then
   fi
 fi
 
-LIST="$(gh release list --repo "$REPO" --limit 50 --json tagName,isDraft,isPrerelease 2>/dev/null)" \
-  || err "Couldn't list releases" "gh release list failed for $REPO. Re-run the workflow."
+# Classify a failed gh call from its stderr, so an outage or a bad token is never mistaken for "nothing there".
+gh_kind() {
+  if   grep -Eqi 'HTTP 401|HTTP 403|bad credentials|requires authentication|authentication|must be authenticated|auth token|saml|forbidden' <<<"$1"; then echo "authentication/permission failure"
+  elif grep -Eqi 'rate limit' <<<"$1"; then echo "API rate limit"
+  elif grep -Eqi 'HTTP 404|release not found|not found' <<<"$1"; then echo "release not found"
+  elif grep -Eqi 'HTTP 5[0-9][0-9]|timeout|timed out|connection|network|could not resolve|unreachable|EOF' <<<"$1"; then echo "GitHub/network failure"
+  else echo "unclassified gh failure"; fi
+}
 
-best=""; best_code=0
+lerr="$tmp/list.err"
+LIST="$(gh release list --repo "$REPO" --limit 50 --json tagName,isDraft,isPrerelease 2>"$lerr")" \
+  || err "Couldn't list releases" "gh release list failed for $REPO ($(gh_kind "$(cat "$lerr")")). Re-run the workflow."
+
+# Published (non-draft, non-prerelease) releases with a clean X.Y.Z tag, newest version first.
+cands=()
 while IFS= read -r t; do
   [ -n "$t" ] && [ "$t" != "$TAG" ] || continue
   c="$(version_code "$t" 2>/dev/null)" || continue
-  if (( c > best_code )); then best="$t"; best_code="$c"; fi
-done < <(jq -r '.[] | select((.isDraft|not) and (.isPrerelease|not)) | .tagName' <<<"$LIST")
+  cands+=("$c $t")
+done < <(jq -r '.[] | select((.isDraft|not) and (.isPrerelease|not)) | .tagName' <<<"$LIST" | tr -d '\r')
+sorted=()
+if [ "${#cands[@]}" -gt 0 ]; then mapfile -t sorted < <(printf '%s\n' "${cands[@]}" | sort -rn); fi
+
+# Find the newest release that really carries an APK. A release that exists but has NO APK asset (for example a
+# tag-only or notes-only historical release) is not a verifiable APK release: it is reported and skipped. A failure to
+# READ a release (API, authentication, network) is never treated as "no APK": it stops the run.
+best=""; best_code=0; skipped=()
+for row in "${sorted[@]}"; do
+  t="${row#* }"; c="${row%% *}"
+  verr="$tmp/view.err"
+  if ! VIEW="$(gh release view "$t" --repo "$REPO" --json assets 2>"$verr")"; then
+    err "Couldn't read the previous release" "gh release view $t failed ($(gh_kind "$(cat "$verr")")): $(head -c 200 "$verr" | tr '\n' ' '). This is NOT treated as 'no APK'. Fix access or re-run; nothing was built."
+  fi
+  jq -e '.assets | type == "array"' >/dev/null 2>&1 <<<"$VIEW" \
+    || err "Couldn't read the previous release" "gh release view $t returned an unreadable asset list. This is NOT treated as 'no APK'. Re-run the workflow."
+  n="$(jq '[.assets[].name | select(test("\\.apk$"; "i"))] | length' <<<"$VIEW" | tr -d '\r')"
+  if [ "$n" -gt 0 ]; then best="$t"; best_code="$c"; break; fi
+  skipped+=("$t")
+  warn "Previous release has no APK" "Release $t is published but has no .apk asset, so it cannot be compared; looking at the next older release."
+done
 
 if [ -z "$best" ]; then
   if [ -z "$BASE" ]; then
-    err "Signing continuity is unresolved" "There is no earlier GitHub release to compare with, and the repository variable BASELINE_CERT_SHA256 is not set, so nothing proves this key matches the APKs people already have. Set BASELINE_CERT_SHA256 to the signer fingerprint of the APK you distributed, or to the word none if no APK signed with another key was ever given to anyone (RELEASING.md > Signing identity). Nothing was built."
+    err "Signing continuity is unresolved" "There is no earlier GitHub release with an APK to compare with${skipped:+ (published releases without an APK: ${skipped[*]})}, and the repository variable BASELINE_CERT_SHA256 is not set, so nothing proves this key matches the APKs people already have. Set BASELINE_CERT_SHA256 to the signer fingerprint of the APK you distributed, or to the word none if no APK signed with another key was ever given to anyone (RELEASING.md > Signing identity). Nothing was built."
   fi
-  note "No earlier published release to compare with; continuity rests on BASELINE_CERT_SHA256."
+  if [ "${#skipped[@]}" -gt 0 ]; then
+    note "No earlier published release has an APK (${skipped[*]} exist without one); continuity rests on the declared BASELINE_CERT_SHA256 and ACCEPT_SIGNER_CHANGE_TO. The new APK is still fully verified by verify-apk.sh."
+  else
+    note "No earlier published release to compare with; continuity rests on BASELINE_CERT_SHA256."
+  fi
   out previous_apk_code ""; exit 0
 fi
 
-gh release download "$best" --repo "$REPO" --dir "$tmp" --pattern '*.apk' --pattern '*.sha256' >/dev/null 2>&1 \
-  || err "Couldn't download the previous release" "Release $best could not be downloaded for comparison."
+derr="$tmp/dl.err"
+gh release download "$best" --repo "$REPO" --dir "$tmp" --pattern '*.apk' --pattern '*.sha256' >/dev/null 2>"$derr" \
+  || err "Couldn't download the previous release" "Release $best lists an APK but downloading it failed ($(gh_kind "$(cat "$derr")")). This is NOT treated as 'no APK'. Re-run the workflow."
 shopt -s nullglob; apks=("$tmp"/*.apk)
-[ "${#apks[@]}" -eq 1 ] || err "Previous release is unusual" "Release $best has ${#apks[@]} APK files; expected exactly one."
+[ "${#apks[@]}" -eq 1 ] || err "Previous release is unusual" "Release $best has ${#apks[@]} APK files after download; expected exactly one."
 PREV="${apks[0]}"
 
 if sums=("$tmp"/*.sha256) && [ "${#sums[@]}" -ge 1 ]; then
-  want="$(cut -d' ' -f1 "${sums[0]}" | head -n1 | tr 'A-F' 'a-f')"; have="$(sha256sum "$PREV" | cut -d' ' -f1)"
-  [ "$want" = "$have" ] || warn "Previous release checksum is wrong" "The .sha256 published with $best does not match its APK. Phones updating from an older version to $best are being refused; consider re-publishing it."
+  want="$(cut -d' ' -f1 "${sums[0]}" | head -n1 | tr 'A-F' 'a-f' | tr -d '\r')"; have="$(sha256sum "$PREV" | cut -d' ' -f1)"
+  if ! is_sha256 "$want"; then
+    warn "Previous release checksum is unreadable" "The .sha256 published with $best does not contain a 64-digit SHA-256. The signature and version checks below still apply."
+  elif [ "$want" != "$have" ]; then
+    warn "Previous release checksum is wrong" "The .sha256 published with $best does not match its APK. Phones updating from an older version to $best are being refused; consider re-publishing it."
+  fi
 else
   warn "Previous release has no checksum" "$best has no .sha256 file."
 fi

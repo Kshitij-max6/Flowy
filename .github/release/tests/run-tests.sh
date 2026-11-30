@@ -194,7 +194,10 @@ rm -f "$RUNNER_TEMP/flowly-release.jks"; sg >/dev/null 2>&1
 case_ "preflight mode leaves no key file"   ok   '' test ! -e "$RUNNER_TEMP/flowly-release.jks"
 sg KEEP_KEYSTORE=1 >/dev/null 2>&1
 case_ "build mode keeps the key outside the source tree" ok '' bash -c "test -s $RUNNER_TEMP/flowly-release.jks && grep -q 'KEYSTORE_PATH=$RUNNER_TEMP/flowly-release.jks' $T/sg_env"
-case_ "the key file is private (mode 600)"  ok   '' bash -c "[ \$(stat -c %a $RUNNER_TEMP/flowly-release.jks) = 600 ]"
+case "$(uname -s)" in
+  MINGW*|MSYS*|CYGWIN*) case_ "the key file is private (mode 600 on POSIX; NTFS skipped on Windows)" ok '' test -s "$RUNNER_TEMP/flowly-release.jks" ;;
+  *) case_ "the key file is private (mode 600)" ok '' bash -c "[ \$(stat -c %a $RUNNER_TEMP/flowly-release.jks) = 600 ]" ;;
+esac
 sg KEEP_KEYSTORE=1 STORE_PASSWORD=bad >/dev/null 2>&1
 case_ "a failed check deletes the key file" ok   '' test ! -e "$RUNNER_TEMP/flowly-release.jks"
 
@@ -207,14 +210,18 @@ case "$args" in
   "api -X "*|"api --method "*|"release create"*|"release delete"*|"release edit"*|"release upload"*)
     echo "MUTATION: $args" >> "${STUB_MUT:-/dev/null}"; echo "stub refused a mutating call" >&2; exit 98 ;;
   "api repos/"*)     echo "${STUB_PRIVATE:-false}" ;;
-  "release view "*)  case "${STUB_RELEASE:-none}" in
+  "release view "*)  _t="$3"; _v="STUB_ASSETS_${_t//[.-]/_}"
+                     if [ -n "${STUB_VIEW_FAIL:-}" ]; then echo "$STUB_VIEW_FAIL" >&2; exit 1; fi
+                     if [ -n "${!_v:-}" ]; then echo "${!_v}"; exit 0; fi
+                     case "${STUB_RELEASE:-none}" in
                        none)  echo "release not found" >&2; exit 1 ;;
                        empty) echo '{"isDraft":false,"assets":[]}' ;;
                        apk)   echo '{"isDraft":false,"assets":[{"name":"Flowly-v1.3.1.apk"}]}' ;;
                        error) echo "HTTP 500 server error" >&2; exit 1 ;;
                      esac ;;
-  "release list "*)  echo "${STUB_RELEASES:-[]}" ;;
-  "release download "*) d=""; p=""; for a in "$@"; do [ "$p" = "--dir" ] && d="$a"; p="$a"; done; cp "${STUB_DL:?}"/* "$d"/ ;;
+  "release list "*)  if [ -n "${STUB_LIST_FAIL:-}" ]; then echo "$STUB_LIST_FAIL" >&2; exit 1; fi; echo "${STUB_RELEASES:-[]}" ;;
+  "release download "*) if [ -n "${STUB_DL_FAIL:-}" ]; then echo "$STUB_DL_FAIL" >&2; exit 1; fi
+                     d=""; p=""; for a in "$@"; do [ "$p" = "--dir" ] && d="$a"; p="$a"; done; cp "${STUB_DL:?}"/* "$d"/ ;;
   *) echo "unexpected gh call: $args" >&2; exit 99 ;;
 esac
 GHEOF
@@ -257,7 +264,8 @@ NEWC="$(printf 'cd%.0s' {1..32})"; OLDC="$(printf 'ef%.0s' {1..32})"
 echo "$NEWC" > "$BT/prev_cert"; echo 10300 > "$BT/prev_code"
 printf 'apk-bytes' > "$T/dl/Flowly-v1.3.0.apk"; ( cd "$T/dl" && sha256sum Flowly-v1.3.0.apk > Flowly-v1.3.0.apk.sha256 )
 REL='[{"tagName":"v1.3.0","isDraft":false,"isPrerelease":false},{"tagName":"v1.9.9","isDraft":true,"isPrerelease":false},{"tagName":"v2.0.0","isDraft":false,"isPrerelease":true}]'
-cc() { env REPO=o/r TAG=v1.3.1 CERT="$NEWC" NEW_CODE=10301 BT="$BT" GH_TOKEN=x STUB_RELEASES="$REL" STUB_DL="$T/dl" "$@" bash "$R/check-continuity.sh"; }
+APKSET='{"assets":[{"name":"Flowly-v1.3.0.apk"},{"name":"Flowly-v1.3.0.apk.sha256"}]}'
+cc() { env REPO=o/r TAG=v1.3.1 CERT="$NEWC" NEW_CODE=10301 BT="$BT" GH_TOKEN=x STUB_RELEASES="$REL" STUB_DL="$T/dl" STUB_ASSETS_v1_3_0="$APKSET" "$@" bash "$R/check-continuity.sh"; }
 case_ "first release, baseline NOT declared: BLOCKED" fail 'continuity is unresolved' cc STUB_RELEASES='[]'
 case_ "first release, baseline declared as none" ok 'No earlier published release' cc STUB_RELEASES='[]' BASELINE_CERT_SHA256=none
 case_ "first release, baseline 'NONE' (any case, spaces)" ok 'No earlier published release' cc STUB_RELEASES='[]' BASELINE_CERT_SHA256=' NONE '
@@ -280,6 +288,40 @@ printf 'tampered' > "$T/dl/Flowly-v1.3.0.apk"
 case_ "a wrong checksum on the previous release only warns" ok 'checksum is wrong' cc
 printf 'apk-bytes' > "$T/dl/Flowly-v1.3.0.apk"
 case_ "missing build tools are reported"    fail 'Build tools missing' cc BT="$T/nowhere"
+
+# --- Historical release without a verifiable APK, and failure classification (regression for "could not be downloaded")
+NOAPK='{"assets":[]}'; NOAPK2='{"assets":[{"name":"notes.txt"}]}'
+REL2='[{"tagName":"v1.3.1","isDraft":false,"isPrerelease":false}]'
+REL3='[{"tagName":"v1.3.1","isDraft":false,"isPrerelease":false},{"tagName":"v1.3.0","isDraft":false,"isPrerelease":false}]'
+cn() { cc TAG=v1.3.2 NEW_CODE=10302 STUB_RELEASES="$REL2" STUB_ASSETS_v1_3_1="$NOAPK" "$@"; }
+case_ "no-APK release + baseline none: proceeds, says so clearly" ok 'has no \.apk asset|no earlier published release has an APK' cn BASELINE_CERT_SHA256=none
+case_ "no-APK release + baseline none: relies on declared baseline" ok 'continuity rests on the declared BASELINE_CERT_SHA256' cn BASELINE_CERT_SHA256=none
+case_ "no-APK release with only a non-APK asset behaves the same" ok 'continuity rests on the declared' cn STUB_ASSETS_v1_3_1="$NOAPK2" BASELINE_CERT_SHA256=none
+case_ "no-APK release + baseline MISSING: BLOCKED" fail 'continuity is unresolved' cn
+case_ "no-APK release + baseline = other key, no acceptance: refused" fail 'differs from the distributed APK' cn BASELINE_CERT_SHA256="$OLDC"
+case_ "no-APK release + baseline = other key, explicit acceptance: proceeds" ok 'change accepted' cn BASELINE_CERT_SHA256="$OLDC" ACCEPT_SIGNER_CHANGE_TO="$NEWC"
+case_ "no-APK release + wrong acceptance value: refused" fail 'differs from the distributed APK' cn BASELINE_CERT_SHA256="$OLDC" ACCEPT_SIGNER_CHANGE_TO="$OLDC"
+case_ "no-APK release + malformed baseline: refused" fail 'malformed' cn BASELINE_CERT_SHA256=12345
+case_ "no-APK newest release: an older release WITH an APK is still compared strictly" ok 'Signing identity continues: same certificate as v1.3.0' cn STUB_RELEASES="$REL3"
+case_ "…and its version check still applies" fail 'versionCode not increasing' cn STUB_RELEASES="$REL3" NEW_CODE=10300
+case_ "…and a different signer there is still refused" fail 'Signing key changed' cn STUB_RELEASES="$REL3" CERT="$OLDC"
+case_ "API failure reading a release is NOT 'no APK'" fail "Couldn't read the previous release" cn BASELINE_CERT_SHA256=none STUB_VIEW_FAIL='HTTP 500: server error'
+case_ "authentication failure is reported as such, not as no APK" fail 'authentication/permission failure' cn BASELINE_CERT_SHA256=none STUB_VIEW_FAIL='HTTP 401: Bad credentials'
+case_ "rate limiting is reported as such" fail 'API rate limit' cn BASELINE_CERT_SHA256=none STUB_VIEW_FAIL='API rate limit exceeded'
+case_ "a listed APK whose download fails stops the run" fail "Couldn't download the previous release" cc STUB_DL_FAIL='HTTP 502: bad gateway'
+case_ "download auth failure is reported as such" fail 'authentication/permission failure' cc STUB_DL_FAIL='HTTP 403: Forbidden'
+case_ "download failure is never reported as a missing APK" fail 'NOT treated as' cc STUB_DL_FAIL='connection reset'
+case_ "release listing failure is not 'no previous release'" fail "Couldn't list releases" cc STUB_LIST_FAIL='HTTP 503: unavailable'
+rm -f "$T/dl/Flowly-v1.3.0.apk.sha256"
+case_ "previous APK present but checksum MISSING: warns, strict checks continue" ok 'no \.sha256 file' cc
+case_ "…and signer is still verified without a checksum" fail 'Signing key changed' cc CERT="$OLDC"
+printf 'not-a-hash\n' > "$T/dl/Flowly-v1.3.0.apk.sha256"
+case_ "previous checksum CORRUPTED (not 64 hex): warns, strict checks continue" ok 'checksum is unreadable' cc
+case_ "…and the version check still applies" fail 'versionCode not increasing' cc NEW_CODE=10300
+( cd "$T/dl" && sha256sum Flowly-v1.3.0.apk > Flowly-v1.3.0.apk.sha256 )
+case_ "no previous release at all (empty list) + baseline none" ok 'No earlier published release' cc STUB_RELEASES='[]' BASELINE_CERT_SHA256=none
+case_ "only drafts/prereleases + baseline missing: BLOCKED" fail 'continuity is unresolved' cc STUB_RELEASES='[{"tagName":"v1.9.9","isDraft":true,"isPrerelease":false}]'
+case_ "continuity never makes a mutating GitHub call" ok '' bash -c ": > $T/mut2; env REPO=o/r TAG=v1.3.2 CERT=$NEWC NEW_CODE=10302 BT=$BT GH_TOKEN=x STUB_RELEASES='$REL2' STUB_ASSETS_v1_3_1='$NOAPK' BASELINE_CERT_SHA256=none STUB_MUT=$T/mut2 bash $R/check-continuity.sh >/dev/null 2>&1 && [ ! -s $T/mut2 ]"
 
 # ---------------------------------------------------------------- verify-apk
 section "verify-apk: what was really built"
