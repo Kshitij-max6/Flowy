@@ -30,6 +30,10 @@ on:
         description: 'Optional exact version, e.g. 1.4.0 (leave empty to use the bump above)'
         type: string
         default: ''
+      build_only:
+        description: 'Build and verify signed APK without publishing a GitHub release'
+        type: boolean
+        default: false
 
 # Everything is read-only unless a job says otherwise.
 permissions:
@@ -172,6 +176,7 @@ jobs:
 
   publish:
     needs: [preflight, build]
+    if: ${{ success() && (github.event_name == 'push' || !inputs.build_only) }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     # The ONLY write permission in the whole release system. No signing secret is used in this job.

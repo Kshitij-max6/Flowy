@@ -130,6 +130,19 @@ case_ "a mutating call added to a preflight script is rejected" fail 'mutates Gi
 rm -rf "$T/rel"; wfreset
 case_ "exactly one workflow builds debug APKs (no duplicate)" ok '' bash -c "[ \$(grep -l 'assembleDebug' $ROOT/.github/workflows/*.yml | wc -l) -eq 1 ]"
 case_ "only release.yml assembles a release APK"       ok   '' bash -c "[ \$(grep -l 'assembleRelease' $ROOT/.github/workflows/*.yml | wc -l) -eq 1 ] && grep -q assembleRelease $ROOT/.github/workflows/release.yml"
+case_ "release.yml defines build_only boolean input (default false)" ok '' perl -0777 -ne 'exit(/build_only:\s+description:[^\n]*\n\s+type:\s*boolean\s*\n\s+default:\s*false/ ? 0 : 1)' "$ROOT/.github/workflows/release.yml"
+case_ "publish job gates on success() and build_only" ok '' perl -0777 -ne 'exit(/  publish:\s*\n\s+needs:\s*\[preflight,\s*build\]\s*\n\s+if:\s*\$\{\{\s*success\(\)\s*&&\s*\(github\.event_name == \x27push\x27 \|\| !inputs\.build_only\)\s*\}\}/ ? 0 : 1)' "$ROOT/.github/workflows/release.yml"
+pub_allows() { perl -e '
+  my ($f,$ok,$ev,$bo)=@ARGV;
+  my $y = do { local $/; open my $fh, "<", $f or die; <$fh> };
+  $y =~ /  publish:\s*\n\s+needs:\s*\[preflight,\s*build\]\s*\n\s+if:\s*\$\{\{\s*(.+?)\s*\}\}/s or die "missing publish if";
+  my $e = $1; $e =~ s/success\(\)/$ok/g; $e =~ s/github\.event_name/"$ev"/g; $e =~ s/inputs\.build_only/$bo/g; $e =~ s/==/eq/g;
+  exit((eval $e) ? 0 : 1);' "$ROOT/.github/workflows/release.yml" "$1" "$2" "$3"; }
+case_ "build_only=true on manual dispatch skips publish" fail '' pub_allows 1 workflow_dispatch 1
+case_ "build_only=false on manual dispatch permits publish" ok '' pub_allows 1 workflow_dispatch 0
+case_ "tag push cannot skip publish"                  ok   '' pub_allows 1 push 1
+case_ "preflight/build failure blocks publish even on push" fail '' pub_allows 0 push 0
+case_ "preflight/build failure blocks publish on dispatch" fail '' pub_allows 0 workflow_dispatch 0
 
 # GitHub tag filters are GLOBS, not regexes. This translates the documented glob rules ('*' = any run except '/',
 # '+' = one or more of the previous character/class, '?' = zero or one, '[..]' classes, everything else literal)
