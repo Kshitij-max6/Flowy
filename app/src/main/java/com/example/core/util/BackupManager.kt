@@ -3,10 +3,12 @@ package com.example.core.util
 import android.content.Context
 import androidx.room.withTransaction
 import com.example.data.local.AppDatabase
+import com.example.data.local.DatabasePrepopulate
 import com.example.data.local.entity.AccountEntity
 import com.example.data.local.entity.BudgetEntity
 import com.example.data.local.entity.CategoryEntity
 import com.example.data.local.entity.CreditCardEntity
+import com.example.data.local.entity.ExpenseBookEntity
 import com.example.data.local.entity.GoalContributionEntity
 import com.example.data.local.entity.GoalEntity
 import com.example.data.local.entity.LoanEntity
@@ -70,6 +72,8 @@ object BackupManager {
                 put("appLockTimeoutMinutes", userSettings.appLockTimeoutMinutes)
                 put("homeSectionsOrder", userSettings.homeSectionsOrder)
                 put("hiddenHomeSections", userSettings.hiddenHomeSections)
+                put("prestigeTheme", userSettings.prestigeTheme)
+                put("heroFont", userSettings.heroFont)
             }
             dataObj.put("userSettings", usObj)
         }
@@ -121,6 +125,7 @@ object BackupManager {
                 put("categoryId", t.categoryId)
                 put("accountId", t.accountId)
                 put("destinationAccountId", t.destinationAccountId ?: JSONObject.NULL)
+                put("bookId", t.bookId)
                 put("dateTime", t.dateTime)
                 put("note", t.note)
                 put("attachmentUri", t.attachmentUri ?: JSONObject.NULL)
@@ -329,6 +334,25 @@ object BackupManager {
             }
         })
 
+        // 13. Expense Books
+        val expenseBooks = database.expenseBookDao().getAllBooks().first()
+        dataObj.put("expenseBooks", JSONArray().also { arr ->
+            expenseBooks.forEach { b ->
+                arr.put(JSONObject().apply {
+                    put("id", b.id)
+                    put("name", b.name)
+                    put("description", b.description)
+                    put("iconName", b.iconName)
+                    put("colorHex", b.colorHex)
+                    put("budget", b.budget)
+                    put("isArchived", b.isArchived)
+                    put("isDefault", b.isDefault)
+                    put("createdAt", b.createdAt)
+                    put("updatedAt", b.updatedAt)
+                })
+            }
+        })
+
         root.put("data", dataObj)
         root.toString(2)
     }
@@ -359,17 +383,20 @@ object BackupManager {
                 )
             }
 
-            val version = root.optInt("version", 1)
-            if (version > 1) {
+            val version = root.optInt("version", -1)
+            if (version < 1 || version > 1) {
                 return BackupValidationResult(
                     isValid = false,
-                    errorMessage = "This backup format version ($version) is newer than supported."
+                    errorMessage = if (version > 1) "This backup format version ($version) is newer than supported." else "Invalid Flowly backup: Unsupported format version."
                 )
             }
 
             val timestamp = root.optLong("timestamp", System.currentTimeMillis())
             val createdAtFormatted = root.optString("createdAtFormatted", readableFormat.format(Date(timestamp)))
-            val dataObj = root.getJSONObject("data")
+            val dataObj = root.optJSONObject("data") ?: return BackupValidationResult(
+                isValid = false,
+                errorMessage = "Invalid Flowly backup: Data block is malformed."
+            )
 
             val txCount = dataObj.optJSONArray("transactions")?.length() ?: 0
             val accCount = dataObj.optJSONArray("accounts")?.length() ?: 0
@@ -406,6 +433,12 @@ object BackupManager {
      */
     suspend fun restoreDatabaseFromJson(database: AppDatabase, jsonString: String): Result<Unit> = withContext(Dispatchers.IO) {
         try {
+            val validation = validateBackupJson(jsonString)
+            if (!validation.isValid) {
+                return@withContext Result.failure(
+                    IllegalArgumentException(validation.errorMessage ?: "Invalid backup file.")
+                )
+            }
             val root = JSONObject(jsonString)
             val dataObj = root.getJSONObject("data")
 
@@ -413,6 +446,34 @@ object BackupManager {
             database.withTransaction {
                 // Clear all existing data tables
                 database.clearAllTables()
+
+                // 0. Expense Books (restore before transactions; seed default book for older backups)
+                val restoredBooks = mutableListOf<ExpenseBookEntity>()
+                if (dataObj.has("expenseBooks")) {
+                    val bookArr = dataObj.getJSONArray("expenseBooks")
+                    for (i in 0 until bookArr.length()) {
+                        val o = bookArr.getJSONObject(i)
+                        val now = System.currentTimeMillis()
+                        restoredBooks.add(
+                            ExpenseBookEntity(
+                                id = o.getLong("id"),
+                                name = o.getString("name"),
+                                description = o.optString("description", ""),
+                                iconName = o.optString("iconName", "Wallet"),
+                                colorHex = o.optString("colorHex", "#E5C378"),
+                                budget = o.optDouble("budget", 0.0),
+                                isArchived = o.optBoolean("isArchived", false),
+                                isDefault = o.optBoolean("isDefault", false),
+                                createdAt = o.optLong("createdAt", now),
+                                updatedAt = o.optLong("updatedAt", now)
+                            )
+                        )
+                    }
+                }
+                val booksToInsert = restoredBooks.ifEmpty { DatabasePrepopulate.getStarterExpenseBooks() }
+                database.expenseBookDao().insertBooks(booksToInsert)
+                val validBookIds = booksToInsert.map { it.id }.toSet()
+                val fallbackBookId = booksToInsert.firstOrNull { it.isDefault }?.id ?: booksToInsert.first().id
 
                 // 1. Categories
                 if (dataObj.has("categories")) {
@@ -479,6 +540,8 @@ object BackupManager {
                         val created = o.optLong("createdAt", dt)
                         val updated = o.optLong("updatedAt", created)
                         val attUri = if (o.isNull("attachmentUri")) null else o.getString("attachmentUri")
+                        val rawBookId = o.optLong("bookId", fallbackBookId)
+                        val bookId = if (rawBookId in validBookIds) rawBookId else fallbackBookId
                         database.transactionDao().insertTransaction(
                             TransactionEntity(
                                 id = o.getLong("id"),
@@ -487,6 +550,7 @@ object BackupManager {
                                 categoryId = o.getLong("categoryId"),
                                 accountId = o.getLong("accountId"),
                                 destinationAccountId = destAcc,
+                                bookId = bookId,
                                 dateTime = dt,
                                 note = o.optString("note", ""),
                                 attachmentUri = attUri,

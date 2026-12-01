@@ -1,5 +1,6 @@
 package com.example.data.repository
 
+import androidx.room.withTransaction
 import com.example.data.local.DatabasePrepopulate
 import com.example.data.local.dao.AccountDao
 import com.example.data.local.dao.BudgetDao
@@ -235,7 +236,7 @@ class FlowlyRepositoryImpl(
         return transactionDao.getTransactionById(id)?.toDomain()
     }
 
-    override suspend fun addTransaction(transaction: Transaction): Long {
+    override suspend fun addTransaction(transaction: Transaction): Long = database.withTransaction {
         val id = transactionDao.insertTransaction(TransactionEntity.fromDomain(transaction))
 
         // Update account balances
@@ -253,10 +254,10 @@ class FlowlyRepositoryImpl(
                 }
             }
         }
-        return id
+        id
     }
 
-    override suspend fun updateTransaction(newTransaction: Transaction, oldTransaction: Transaction) {
+    override suspend fun updateTransaction(newTransaction: Transaction, oldTransaction: Transaction) = database.withTransaction {
         // Revert old transaction impact
         when (oldTransaction.type) {
             TransactionType.EXPENSE -> {
@@ -292,7 +293,7 @@ class FlowlyRepositoryImpl(
         transactionDao.updateTransaction(TransactionEntity.fromDomain(newTransaction))
     }
 
-    override suspend fun deleteTransaction(transaction: Transaction) {
+    override suspend fun deleteTransaction(transaction: Transaction) = database.withTransaction {
         // Revert balance effect
         when (transaction.type) {
             TransactionType.EXPENSE -> {
@@ -450,23 +451,20 @@ class FlowlyRepositoryImpl(
         userSettingsDao.insertOrUpdate(UserSettingsEntity.fromDomain(settings))
     }
 
-    override suspend fun checkAndSeedInitialData() {
+    override suspend fun checkAndSeedInitialData() = database.withTransaction {
         val settings = userSettingsDao.getUserSettingsDirect()
         if (settings == null) {
             userSettingsDao.insertOrUpdate(DatabasePrepopulate.getDefaultUserSettings())
             categoryDao.insertCategories(DatabasePrepopulate.getDefaultCategories())
-            accountDao.insertAccounts(DatabasePrepopulate.getDefaultAccounts())
-            recurringDao.insertRecurringList(DatabasePrepopulate.getDefaultRecurring())
-            expenseBookDao.insertBooks(DatabasePrepopulate.getDefaultExpenseBooks())
-            for (tx in DatabasePrepopulate.getInitialSampleTransactions()) {
-                transactionDao.insertTransaction(tx)
+            if (accountDao.getAllAccounts().first().isEmpty()) {
+                accountDao.insertAccounts(DatabasePrepopulate.getStarterAccounts())
             }
-            budgetDao.insertBudgets(DatabasePrepopulate.getDefaultBudgets())
-            goalDao.insertGoals(DatabasePrepopulate.getDefaultGoals())
-            goalDao.insertContributions(DatabasePrepopulate.getDefaultGoalContributions())
+            if (expenseBookDao.getBookCount() == 0) {
+                expenseBookDao.insertBooks(DatabasePrepopulate.getStarterExpenseBooks())
+            }
         } else {
             if (expenseBookDao.getBookCount() == 0) {
-                expenseBookDao.insertBooks(DatabasePrepopulate.getDefaultExpenseBooks())
+                expenseBookDao.insertBooks(DatabasePrepopulate.getStarterExpenseBooks())
             }
         }
     }
@@ -1683,6 +1681,12 @@ class FlowlyRepositoryImpl(
     // ==========================================
     // Privacy & Security Settings
     // ==========================================
+    override suspend fun updateHideAmounts(hideAmounts: Boolean) {
+        val current = userSettingsDao.getUserSettingsDirect() ?: DatabasePrepopulate.getDefaultUserSettings()
+        userSettingsDao.insertOrUpdate(current.copy(hideAmounts = hideAmounts))
+        com.example.core.util.CurrencyFormatter.isPrivacyActive = hideAmounts
+    }
+
     override suspend fun updatePrivacyAndLockSettings(
         hideAmounts: Boolean,
         hideAmountsPersist: Boolean,

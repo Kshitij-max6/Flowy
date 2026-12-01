@@ -99,15 +99,8 @@ class HomeViewModel(
 
     fun togglePrivacyMode() {
         viewModelScope.launch {
-            val current = _uiState.value.hideAmounts
-            val newHideState = !current
-            repository.updatePrivacyAndLockSettings(
-                hideAmounts = newHideState,
-                hideAmountsPersist = true,
-                appLockEnabled = _uiState.value.hideAmounts,
-                appLockTimeoutMinutes = 0
-            )
-            com.example.core.util.CurrencyFormatter.isPrivacyActive = newHideState
+            val newHideState = !_uiState.value.hideAmounts
+            repository.updateHideAmounts(newHideState)
         }
     }
 

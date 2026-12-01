@@ -54,7 +54,7 @@ object MultiEntryParser {
             val amount = amountOf(m) ?: return@mapIndexedNotNull null
             if (amount <= 0.0) return@mapIndexedNotNull null
 
-            var description = piece.removeRange(m.range)
+            var description = piece.replaceRange(m.range, " ")
             DATE_WORDS.forEach { (word, _) -> description = description.replace(Regex("""\b${Regex.escape(word)}\b""", RegexOption.IGNORE_CASE), " ") }
             description = description.replace(FILLER, " ").replace(Regex("""\s+"""), " ").trim(' ', '-', '.', ':')
 

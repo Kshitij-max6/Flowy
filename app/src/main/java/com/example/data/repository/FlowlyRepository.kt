@@ -148,6 +148,7 @@ interface FlowlyRepository {
     fun getExportPreviewSummary(filterState: com.example.domain.model.ExportFilterState): Flow<com.example.domain.model.ExportPreviewSummary>
 
     // Privacy & Security Settings
+    suspend fun updateHideAmounts(hideAmounts: Boolean)
     suspend fun updatePrivacyAndLockSettings(
         hideAmounts: Boolean,
         hideAmountsPersist: Boolean,

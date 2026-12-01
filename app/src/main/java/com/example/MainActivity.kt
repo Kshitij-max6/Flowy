@@ -6,9 +6,13 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
@@ -54,8 +58,6 @@ class MainActivity : ComponentActivity() {
 
         val database = AppDatabase.getDatabase(applicationContext)
 
-        // One-time removal of the demo data older versions installed. Only exact demo rows are touched.
-        removeSampleDataOnce(database)
         repository = FlowlyRepositoryImpl(
             categoryDao = database.categoryDao(),
             accountDao = database.accountDao(),
@@ -73,6 +75,7 @@ class MainActivity : ComponentActivity() {
         )
 
         lifecycleScope.launch(Dispatchers.IO) {
+            removeSampleDataOnceSync(database)
             repository.checkAndSeedInitialData()
             val settings = repository.getUserSettings().first()
             if (settings.hideAmountsPersist) {
@@ -96,6 +99,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             val userSettingsFlow = remember { repository.getUserSettings() }
             val userSettings by userSettingsFlow.collectAsState(initial = UserSettings())
+            val isLockResolved by AppLockManager.isLockResolved.collectAsState()
             val isSystemDark = isSystemInDarkTheme()
 
             val isDarkTheme = when (userSettings.themeMode) {
@@ -109,11 +113,18 @@ class MainActivity : ComponentActivity() {
                 heroFont = HeroFontOption.fromString(userSettings.heroFont),
                 darkTheme = isDarkTheme
             ) {
-                FlowlyApp(
-                    repository = repository,
-                    startDestination = startDest,
-                    initialShowVoiceInput = initialVoice
-                )
+                if (isLockResolved) {
+                    FlowlyApp(
+                        repository = repository,
+                        startDestination = startDest,
+                        initialShowVoiceInput = initialVoice
+                    )
+                } else {
+                    Surface(
+                        modifier = Modifier.fillMaxSize(),
+                        color = MaterialTheme.colorScheme.background
+                    ) {}
+                }
             }
         }
     }
@@ -150,17 +161,15 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun removeSampleDataOnce(database: AppDatabase) {
+    private suspend fun removeSampleDataOnceSync(database: AppDatabase) {
         val prefs = getSharedPreferences("flowly_safety", MODE_PRIVATE)
         if (prefs.getBoolean("sample_data_removed_v1", false)) return
-        lifecycleScope.launch(Dispatchers.IO) {
-            try {
-                // A fresh install has no demo rows; an upgraded one gets them removed.
-                com.example.core.util.SampleDataCleaner.removeSampleData(database)
-                prefs.edit().putBoolean("sample_data_removed_v1", true).apply()
-            } catch (_: Exception) {
-                // Try again next launch; nothing was changed because the cleanup runs in one transaction.
-            }
+        try {
+            // A fresh install has no demo rows; an upgraded one gets them removed.
+            com.example.core.util.SampleDataCleaner.removeSampleData(database)
+            prefs.edit().putBoolean("sample_data_removed_v1", true).apply()
+        } catch (_: Exception) {
+            // Try again next launch; nothing was changed because the cleanup runs in one transaction.
         }
     }
 

@@ -127,10 +127,18 @@ jobs:
         run: |
           if [ -n "$GS_B64" ]; then echo "$GS_B64" | base64 -d > app/google-services.json; fi
 
-      - name: Run the updater unit tests
+      - name: Run the updater and data-preservation tests
         env:
           UPDATE_REPO: ${{ github.repository }}
-        run: gradle :app:testDebugUnitTest --tests 'com.example.core.util.AppUpdate*' --stacktrace
+        run: |
+          gradle :app:testDebugUnitTest \
+            --tests 'com.example.core.util.AppUpdate*' \
+            --tests 'com.example.core.util.BackupManagerIntegrationTest' \
+            --tests 'com.example.core.util.SampleDataCleanupTest' \
+            --tests 'com.example.data.local.AppDatabaseMigrationTest' \
+            --tests 'com.example.data.repository.TransactionAtomicityTest' \
+            --tests 'com.example.feature.home.PrivacyAndAppLockTest' \
+            --stacktrace
 
       - name: Build signed release APK
         env:

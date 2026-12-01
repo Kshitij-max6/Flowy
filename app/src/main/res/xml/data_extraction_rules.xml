@@ -5,15 +5,16 @@
 -->
 <data-extraction-rules>
     <cloud-backup>
-        <!-- TODO: Use <include> and <exclude> to control what is backed up.
-        <include .../>
-        <exclude .../>
-        -->
+        <!-- Exclude unencrypted local financial DB, safety backups, and lock/safety prefs from cloud backup. -->
+        <exclude domain="database" path="." />
+        <exclude domain="sharedpref" path="flowly_safety.xml" />
+        <exclude domain="file" path="pre_update_backup" />
+        <exclude domain="file" path="replaced_db" />
     </cloud-backup>
-    <!--
     <device-transfer>
-        <include .../>
-        <exclude .../>
+        <exclude domain="database" path="." />
+        <exclude domain="sharedpref" path="flowly_safety.xml" />
+        <exclude domain="file" path="pre_update_backup" />
+        <exclude domain="file" path="replaced_db" />
     </device-transfer>
-    -->
 </data-extraction-rules>

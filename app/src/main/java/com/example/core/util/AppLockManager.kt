@@ -14,6 +14,9 @@ object AppLockManager {
     private val _isLocked = MutableStateFlow(false)
     val isLocked: StateFlow<Boolean> = _isLocked.asStateFlow()
 
+    private val _isLockResolved = MutableStateFlow(false)
+    val isLockResolved: StateFlow<Boolean> = _isLockResolved.asStateFlow()
+
     private var lastBackgroundTimestamp: Long = 0L
     private var isAppInForeground: Boolean = true
 
@@ -65,9 +68,15 @@ object AppLockManager {
     }
 
     fun setInitialLockState(appLockEnabled: Boolean) {
-        if (appLockEnabled) {
-            _isLocked.value = true
-        }
+        _isLocked.value = appLockEnabled
+        _isLockResolved.value = true
+    }
+
+    internal fun resetForTesting() {
+        _isLocked.value = false
+        _isLockResolved.value = false
+        lastBackgroundTimestamp = 0L
+        isAppInForeground = true
     }
 
     fun createDeviceCredentialIntent(context: Context, title: String = "Unlock Flowly", description: String = "Verify your identity to access Flowly"): Intent? {
