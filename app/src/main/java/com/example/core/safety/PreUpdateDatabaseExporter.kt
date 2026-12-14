@@ -204,11 +204,12 @@ object PreUpdateDatabaseExporter {
             var walCheckpointed = false
             val db: SQLiteDatabase = try {
                 if (hasNonEmptyWal) {
-                    // Open only the staged copy read-write to fold the staged WAL into the staged main DB.
+                    // Open only the staged copy read-write with WAL enabled so Android replays the staged WAL
+                    // instead of resetting journal_mode on open, then checkpoint and finalize it.
                     SQLiteDatabase.openDatabase(
                         stagedMain.path,
                         null,
-                        SQLiteDatabase.OPEN_READWRITE
+                        SQLiteDatabase.OPEN_READWRITE or SQLiteDatabase.ENABLE_WRITE_AHEAD_LOGGING
                     )
                 } else {
                     SQLiteDatabase.openDatabase(
