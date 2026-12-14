@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -48,6 +49,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
@@ -58,7 +60,11 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.core.ui.AppleIconButton
+import com.example.core.ui.PremiumCard
+import com.example.core.ui.PremiumGroup
+import com.example.core.ui.PremiumTitle
+import com.example.core.ui.RoundBackButton
+import com.example.core.ui.premiumEntrance
 import com.example.ui.theme.AppleEasing
 import com.example.ui.theme.DarkBackground
 import com.example.ui.theme.DarkBorder
@@ -103,7 +109,9 @@ private class MiniPalette(
     val subtle: Color,
     val border: Color,
     val accent: Color
-)
+) {
+    fun withAccent(color: Color) = MiniPalette(background, surface, text, subtle, border, color)
+}
 
 private val LightMini = MiniPalette(
     background = LightBackground,
@@ -134,6 +142,7 @@ fun AppearanceScreen(
 ) {
     val selectedAccent = PrestigeTheme.fromString(accentTheme)
     val selectedChoice = ThemeChoice.entries.firstOrNull { it.mode == themeMode } ?: ThemeChoice.SYSTEM
+    val deviceIsDark = isSystemInDarkTheme()
 
     Column(
         modifier = modifier
@@ -142,129 +151,157 @@ fun AppearanceScreen(
             .statusBarsPadding()
             .testTag("appearance_screen")
     ) {
-        // ---- Top bar ----------------------------------------------------------
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            AppleIconButton(
-                icon = Icons.AutoMirrored.Filled.ArrowBack,
-                contentDescription = "Back",
-                onClick = onNavigateBack,
-                modifier = Modifier.testTag("appearance_back_button")
-            )
-            Spacer(Modifier.width(12.dp))
-            Text(
-                text = "Appearance",
-                style = MaterialTheme.typography.headlineMedium,
-                color = MaterialTheme.colorScheme.onBackground
-            )
-        }
-
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
                 .navigationBarsPadding()
-                .padding(start = 20.dp, end = 20.dp, bottom = 32.dp)
+                .padding(bottom = 32.dp)
         ) {
-            Text(
-                text = "Make Flowly feel like yours.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 4.dp)
-            )
-
-            Spacer(Modifier.height(20.dp))
-            Text(
-                text = "THEME",
-                style = MaterialTheme.typography.labelSmall,
-                letterSpacing = 1.2.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp)
-            )
-
-            Row(
-                modifier = Modifier.fillMaxWidth().selectableGroup(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                ThemeChoice.entries.forEach { choice ->
-                    ThemeCard(
-                        choice = choice,
-                        selected = choice == selectedChoice,
-                        onClick = { if (choice != selectedChoice) onThemeModeSelected(choice.mode) },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
+            Row(modifier = Modifier.fillMaxWidth().padding(start = 12.dp, top = 8.dp)) {
+                RoundBackButton(
+                    onClick = onNavigateBack,
+                    modifier = Modifier.testTag("appearance_back_button")
+                )
             }
-
-            Spacer(Modifier.height(24.dp))
-            Text(
-                text = "ACCENT COLOUR",
-                style = MaterialTheme.typography.labelSmall,
-                letterSpacing = 1.2.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp)
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth().selectableGroup().testTag("appearance_accent_row"),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                PrestigeTheme.entries.forEach { option ->
-                    AccentSwatch(
-                        option = option,
-                        selected = option == selectedAccent,
-                        onClick = { if (option != selectedAccent) onAccentSelected(option.id) },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-            }
+            PremiumTitle(title = "Appearance", subtitle = "Make Flowly feel like yours.")
             Spacer(Modifier.height(6.dp))
-            Text(
-                text = "${selectedAccent.title}: ${selectedAccent.subtitle}. Buttons, highlights and charts use this colour.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 4.dp)
+
+            // Live preview: abstract shapes that follow the chosen accent (no sample figures).
+            LivePreviewCard(
+                accent = selectedAccent.primaryColor,
+                modifier = Modifier.padding(horizontal = 20.dp).premiumEntrance(0)
             )
 
-            Spacer(Modifier.height(20.dp))
+            PremiumGroup(header = "Theme", modifier = Modifier.premiumEntrance(1)) {
+                Column(Modifier.padding(14.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().selectableGroup(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        ThemeChoice.entries.forEach { choice ->
+                            ThemeCard(
+                                choice = choice,
+                                selected = choice == selectedChoice,
+                                accent = selectedAccent.primaryColor,
+                                onClick = { if (choice != selectedChoice) onThemeModeSelected(choice.mode) },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(14.dp))
+                    // Plain-language explanation of the active choice.
+                    Crossfade(
+                        targetState = selectedChoice,
+                        animationSpec = if (LocalReduceMotion.current) snap() else tween(200, easing = AppleEasing),
+                        label = "appearanceNote"
+                    ) { choice ->
+                        Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
+                            Text(
+                                text = when (choice) {
+                                    ThemeChoice.LIGHT -> "Light"
+                                    ThemeChoice.DARK -> "Dark"
+                                    ThemeChoice.SYSTEM -> "System"
+                                },
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = when (choice) {
+                                    ThemeChoice.LIGHT -> "Flowly stays light, whatever your device is set to."
+                                    ThemeChoice.DARK -> "Flowly stays dark, whatever your device is set to."
+                                    ThemeChoice.SYSTEM ->
+                                        "Flowly follows your device setting and switches automatically. " +
+                                            "Right now your device is using ${if (deviceIsDark) "dark" else "light"}."
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
 
-            // Plain-language explanation of the active choice.
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
+            PremiumGroup(
+                header = "Accent colour",
+                footer = "Buttons, highlights and charts use this colour.",
+                modifier = Modifier.premiumEntrance(2)
             ) {
-                val deviceIsDark = isSystemInDarkTheme()
-                Crossfade(
-                    targetState = selectedChoice,
-                    animationSpec = if (LocalReduceMotion.current) snap() else tween(200, easing = AppleEasing),
-                    label = "appearanceNote"
-                ) { choice ->
-                    Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 16.dp)) {
-                        Text(
-                            text = when (choice) {
-                                ThemeChoice.LIGHT -> "Light"
-                                ThemeChoice.DARK -> "Dark"
-                                ThemeChoice.SYSTEM -> "System"
-                            },
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = when (choice) {
-                                ThemeChoice.LIGHT -> "Flowly stays light, whatever your device is set to."
-                                ThemeChoice.DARK -> "Flowly stays dark, whatever your device is set to."
-                                ThemeChoice.SYSTEM ->
-                                    "Flowly follows your device setting and switches automatically. " +
-                                        "Right now your device is using ${if (deviceIsDark) "dark" else "light"}."
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                Column(Modifier.padding(14.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().selectableGroup().testTag("appearance_accent_row"),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        PrestigeTheme.entries.forEach { option ->
+                            AccentSwatch(
+                                option = option,
+                                selected = option == selectedAccent,
+                                onClick = { if (option != selectedAccent) onAccentSelected(option.id) },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        text = selectedAccent.title,
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.padding(horizontal = 4.dp)
+                    )
+                    Text(
+                        text = selectedAccent.subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** A miniature home screen drawn from shapes only, tinted with the chosen accent. */
+@Composable
+private fun LivePreviewCard(accent: Color, modifier: Modifier = Modifier) {
+    val scheme = MaterialTheme.colorScheme
+    val tint by animateColorAsState(accent, label = "previewAccent")
+    PremiumCard(modifier = modifier.fillMaxWidth().testTag("appearance_preview")) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp)
+                .clip(RoundedCornerShape(18.dp))
+                .background(scheme.background)
+                .padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Canvas(Modifier.size(84.dp)) {
+                val stroke = 9.dp.toPx()
+                val diameter = size.minDimension - stroke
+                val topLeft = Offset(stroke / 2f, stroke / 2f)
+                val arc = Size(diameter, diameter)
+                drawArc(scheme.surfaceVariant, 0f, 360f, false, topLeft, arc, style = Stroke(stroke))
+                drawArc(tint, -90f, 360f * 0.62f, false, topLeft, arc, style = Stroke(stroke, cap = StrokeCap.Round))
+            }
+            Spacer(Modifier.width(16.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Box(Modifier.fillMaxWidth(0.4f).height(8.dp).clip(RoundedCornerShape(50)).background(scheme.onSurfaceVariant.copy(alpha = 0.35f)))
+                Spacer(Modifier.height(8.dp))
+                Box(Modifier.fillMaxWidth(0.7f).height(16.dp).clip(RoundedCornerShape(50)).background(scheme.onSurface.copy(alpha = 0.85f)))
+                Spacer(Modifier.height(14.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth().height(30.dp),
+                    verticalAlignment = Alignment.Bottom,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    listOf(0.35f, 0.55f, 0.28f, 0.7f, 0.48f, 0.9f, 0.62f).forEachIndexed { i, h ->
+                        Box(
+                            Modifier
+                                .weight(1f)
+                                .fillMaxHeight(h)
+                                .clip(RoundedCornerShape(3.dp))
+                                .background(tint.copy(alpha = if (i > 4) 1f else 0.35f))
                         )
                     }
                 }
@@ -282,10 +319,12 @@ private fun ThemeCard(
     choice: ThemeChoice,
     selected: Boolean,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    accent: Color = MaterialTheme.colorScheme.primary
 ) {
     val reduce = LocalReduceMotion.current
-    val accent = MaterialTheme.colorScheme.primary
+    val lightMini = LightMini.withAccent(accent)
+    val darkMini = DarkMini.withAccent(accent)
     val outline = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)
 
     // 220 ms, the same easing as the rest of Flowly; instant when motion is reduced.
@@ -312,11 +351,11 @@ private fun ThemeCard(
         ) {
             Canvas(Modifier.fillMaxSize()) {
                 when (choice) {
-                    ThemeChoice.LIGHT -> drawMiniFlowly(LightMini)
-                    ThemeChoice.DARK -> drawMiniFlowly(DarkMini)
+                    ThemeChoice.LIGHT -> drawMiniFlowly(lightMini)
+                    ThemeChoice.DARK -> drawMiniFlowly(darkMini)
                     ThemeChoice.SYSTEM -> {
-                        drawMiniFlowly(LightMini)
-                        clipRect(left = size.width / 2f) { drawMiniFlowly(DarkMini) }
+                        drawMiniFlowly(lightMini)
+                        clipRect(left = size.width / 2f) { drawMiniFlowly(darkMini) }
                         drawLine(
                             color = Color.Gray.copy(alpha = 0.35f),
                             start = Offset(size.width / 2f, 0f),

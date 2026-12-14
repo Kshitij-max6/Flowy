@@ -145,6 +145,16 @@ class HomeCustomizeViewModel(
         }
     }
 
+    /** Moves one section to a new position (used by drag-to-reorder) and saves the order once. */
+    fun moveSection(from: Int, to: Int) {
+        val list = _uiState.value.sections.toMutableList()
+        if (from !in list.indices || to !in list.indices || from == to) return
+        val item = list.removeAt(from)
+        list.add(to, item)
+        _uiState.value = _uiState.value.copy(sections = list)
+        saveChanges(list)
+    }
+
     fun resetToDefault() {
         val defaultList = ALL_AVAILABLE_SECTIONS
         _uiState.value = _uiState.value.copy(sections = defaultList)

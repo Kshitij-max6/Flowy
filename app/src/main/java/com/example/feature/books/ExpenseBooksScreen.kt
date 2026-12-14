@@ -1,37 +1,32 @@
 package com.example.feature.books
 
-import androidx.compose.animation.AnimatedVisibility
-import com.example.ui.theme.asAmount
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Archive
-import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.BusinessCenter
 import androidx.compose.material.icons.filled.CardGiftcard
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.Edit
@@ -39,64 +34,63 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Flight
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.MenuBook
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Unarchive
 import androidx.compose.material.icons.filled.Wallet
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SecondaryTabRow
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.core.ui.AppleSegmentedControl
+import com.example.core.ui.EmptyState
+import com.example.core.ui.PremiumButton
+import com.example.core.ui.PremiumButtonStyle
+import com.example.core.ui.PremiumCard
+import com.example.core.ui.PremiumConfirmSheet
+import com.example.core.ui.PremiumField
+import com.example.core.ui.PremiumMenuItem
+import com.example.core.ui.PremiumOverflowMenu
+import com.example.core.ui.PremiumPillButton
+import com.example.core.ui.PremiumSheet
+import com.example.core.ui.PremiumSwitch
+import com.example.core.ui.PremiumTitle
+import com.example.core.ui.PremiumTopBar
+import com.example.core.ui.SheetHeader
+import com.example.core.ui.StatusChip
+import com.example.core.ui.premiumEntrance
 import com.example.core.util.CurrencyFormatter
 import com.example.domain.model.ExpenseBook
 import com.example.domain.model.ExpenseBookSummary
 import com.example.ui.theme.ExpenseRed
-import com.example.ui.theme.IncomeGreen
-import com.example.ui.theme.ObsidianBlack
-import com.example.ui.theme.PrestigeGold
 import com.example.ui.theme.RoyalGold
+import com.example.ui.theme.WarningAmber
+import com.example.ui.theme.asAmount
+import com.example.ui.theme.pressable
+
+// =============================================================================
+// EXPENSE BOOKS: premium redesign (full-width list layout)
+//   * summary card, Active / Archived control, one card per book in its own colour
+//   * the ⋯ menu keeps Quick Add Expense, Set as Default, Edit, Archive and Delete
+//   * the book form is a sheet with an icon grid, colour swatches and the default switch
+// getBookIcon / parseColorSafe stay public: other screens use them.
+// =============================================================================
 
 private val BOOK_COLORS = listOf(
     "#E5C378", // Gold
@@ -136,7 +130,6 @@ fun parseColorSafe(hex: String, fallback: Color = RoyalGold): Color {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ExpenseBooksScreen(
     viewModel: ExpenseBooksViewModel,
@@ -144,221 +137,130 @@ fun ExpenseBooksScreen(
     onNavigateToBookDetail: (Long) -> Unit,
     onNavigateToAddTransactionWithBook: (Long) -> Unit
 ) {
-    val uiState by viewModel.uiState.collectAsState()
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val currency = uiState.userSettings?.defaultCurrency ?: "₹"
-
-    var selectedTab by remember { mutableIntStateOf(0) }
+    var selectedTab by remember { mutableStateOf(0) }
     var showAddEditDialog by remember { mutableStateOf(false) }
     var bookToEdit by remember { mutableStateOf<ExpenseBook?>(null) }
     var bookToDelete by remember { mutableStateOf<ExpenseBook?>(null) }
 
     val activeSummaries = uiState.summaries.filter { !it.book.isArchived }
     val archivedSummaries = uiState.summaries.filter { it.book.isArchived }
+    val shown = if (selectedTab == 0) activeSummaries else archivedSummaries
+    val totalSpent = activeSummaries.sumOf { it.totalExpense }
 
-    Scaffold(
-        modifier = Modifier.testTag("expense_books_screen"),
-        topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text(
-                            text = "Expense Books",
-                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold, fontSize = 20.sp)
-                        )
-                        Text(
-                            text = "Separate ledgers for trips, projects & business",
-                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                },
-                navigationIcon = {
-                    IconButton(
-                        onClick = onNavigateBack,
-                        modifier = Modifier.testTag("expense_books_back_button")
-                    ) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface
-                )
-            )
-        },
-        floatingActionButton = {
-            FloatingActionButton(
-                onClick = {
-                    bookToEdit = null
-                    showAddEditDialog = true
-                },
-                containerColor = RoyalGold,
-                contentColor = ObsidianBlack,
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier.testTag("add_expense_book_fab")
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(Icons.Default.Add, contentDescription = "Add Book")
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .statusBarsPadding()
+            .testTag("expense_books_screen"),
+        contentPadding = PaddingValues(bottom = 96.dp)
+    ) {
+        item {
+            PremiumTopBar(
+                onBack = onNavigateBack,
+                backTag = "expense_books_back_button",
+                action = {
+                    PremiumPillButton(
                         text = "New Book",
-                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
+                        onClick = {
+                            bookToEdit = null
+                            showAddEditDialog = true
+                        },
+                        modifier = Modifier.testTag("add_expense_book_fab")
                     )
+                }
+            )
+        }
+        item { PremiumTitle(title = "Expense Books", subtitle = "Separate ledgers for trips, projects & business") }
+
+        item {
+            PremiumCard(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
+                    .premiumEntrance(0)
+                    .testTag("books_summary_banner"),
+                corner = 26.dp
+            ) {
+                Row(modifier = Modifier.fillMaxWidth().padding(vertical = 18.dp)) {
+                    Column(modifier = Modifier.weight(1f).padding(horizontal = 20.dp)) {
+                        Text("Total active ledgers", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            text = activeSummaries.size.toString(),
+                            style = MaterialTheme.typography.headlineMedium.asAmount(),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.padding(top = 4.dp)
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .width(0.5.dp)
+                            .height(48.dp)
+                            .background(MaterialTheme.colorScheme.outlineVariant)
+                            .align(Alignment.CenterVertically)
+                    )
+                    Column(modifier = Modifier.weight(1f).padding(horizontal = 20.dp)) {
+                        Text("Active spending", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            text = CurrencyFormatter.format(totalSpent, currency),
+                            style = MaterialTheme.typography.headlineMedium.asAmount(),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            modifier = Modifier.padding(top = 4.dp)
+                        )
+                    }
                 }
             }
         }
-    ) { paddingValues ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(paddingValues)
-        ) {
-            // Header Stats Banner
-            val totalBudget = activeSummaries.sumOf { it.book.budget }
-            val totalSpent = activeSummaries.sumOf { it.totalExpense }
-            val totalBooksCount = activeSummaries.size
 
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp)
-                    .testTag("books_summary_banner"),
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
-                ),
-                border = BorderStroke(1.dp, RoyalGold.copy(alpha = 0.35f))
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column {
-                        Text(
-                            text = "Total active ledgers",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Text(
-                            text = "$totalBooksCount Books",
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
-                        )
-                    }
-
-                    Column(horizontalAlignment = Alignment.End) {
-                        Text(
-                            text = "Active spending",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Text(
-                            text = CurrencyFormatter.format(totalSpent, currency),
-                            style = MaterialTheme.typography.titleMedium.copy(
-                                fontWeight = FontWeight.Bold,
-                                color = RoyalGold
-                            ).asAmount()
-                        )
-                        if (totalBudget > 0) {
-                            Text(
-                                text = "of ${CurrencyFormatter.format(totalBudget, currency)} budget",
-                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                }
-            }
-
-            // Tabs (Active / Archived)
-            SecondaryTabRow(
-                selectedTabIndex = selectedTab,
-                containerColor = MaterialTheme.colorScheme.surface,
-                modifier = Modifier.padding(horizontal = 16.dp)
-            ) {
-                Tab(
-                    selected = selectedTab == 0,
-                    onClick = { selectedTab = 0 },
-                    text = { Text("Active (${activeSummaries.size})", fontWeight = if (selectedTab == 0) FontWeight.Bold else FontWeight.Normal) }
-                )
-                Tab(
-                    selected = selectedTab == 1,
-                    onClick = { selectedTab = 1 },
-                    text = { Text("Archived (${archivedSummaries.size})", fontWeight = if (selectedTab == 1) FontWeight.Bold else FontWeight.Normal) }
+        item {
+            Box(modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 6.dp)) {
+                AppleSegmentedControl(
+                    options = listOf("Active (${activeSummaries.size})", "Archived (${archivedSummaries.size})"),
+                    selectedIndex = selectedTab,
+                    onSelect = { selectedTab = it },
+                    testTags = listOf("books_tab_active", "books_tab_archived")
                 )
             }
+        }
 
-            val currentList = if (selectedTab == 0) activeSummaries else archivedSummaries
-
-            if (currentList.isEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(32.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(
-                            Icons.Default.MenuBook,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                            modifier = Modifier.size(56.dp)
-                        )
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Text(
-                            text = if (selectedTab == 0) "No active expense books" else "No archived books",
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                            text = if (selectedTab == 0) "Tap + New Book to organize your trips, projects or business expenses" else "Archived ledgers will appear here",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
-                            modifier = Modifier.padding(horizontal = 16.dp),
-                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                        )
-                    }
-                }
-            } else {
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    items(currentList, key = { it.book.id }) { summary ->
-                        ExpenseBookCard(
-                            summary = summary,
-                            currency = currency,
-                            onClick = { onNavigateToBookDetail(summary.book.id) },
-                            onEdit = {
-                                bookToEdit = summary.book
-                                showAddEditDialog = true
-                            },
-                            onDelete = {
-                                bookToDelete = summary.book
-                            },
-                            onToggleArchive = { viewModel.toggleArchive(summary.book) },
-                            onSetDefault = { viewModel.setDefaultBook(summary.book.id) },
-                            onQuickAddTransaction = { onNavigateToAddTransactionWithBook(summary.book.id) }
-                        )
-                    }
-                    item {
-                        Spacer(modifier = Modifier.height(80.dp))
-                    }
-                }
+        if (shown.isEmpty()) {
+            item {
+                EmptyState(
+                    title = if (selectedTab == 0) "No Active Books" else "No Archived Books",
+                    subtitle = if (selectedTab == 0) {
+                        "Create a separate ledger for a trip, a project or your business."
+                    } else {
+                        "Books you archive appear here."
+                    },
+                    icon = Icons.Default.MenuBook
+                )
+            }
+        } else {
+            items(shown, key = { it.book.id }) { summary ->
+                BookCard(
+                    summary = summary,
+                    currency = currency,
+                    totalAll = totalSpent,
+                    onClick = { onNavigateToBookDetail(summary.book.id) },
+                    onQuickAdd = { onNavigateToAddTransactionWithBook(summary.book.id) },
+                    onSetDefault = { viewModel.setDefaultBook(summary.book.id) },
+                    onEdit = {
+                        bookToEdit = summary.book
+                        showAddEditDialog = true
+                    },
+                    onToggleArchive = { viewModel.toggleArchive(summary.book) },
+                    onDelete = { bookToDelete = summary.book },
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)
+                )
             }
         }
     }
 
-    // Add / Edit Dialog
     if (showAddEditDialog) {
-        AddEditExpenseBookDialog(
+        BookFormSheet(
             book = bookToEdit,
             currency = currency,
             onDismiss = {
@@ -366,11 +268,12 @@ fun ExpenseBooksScreen(
                 bookToEdit = null
             },
             onSave = { name, desc, iconName, colorHex, budget, isDef ->
-                if (bookToEdit == null) {
+                val editing = bookToEdit
+                if (editing == null) {
                     viewModel.addBook(name, desc, iconName, colorHex, budget, isDef)
                 } else {
                     viewModel.updateBook(
-                        bookToEdit!!.copy(
+                        editing.copy(
                             name = name,
                             description = desc,
                             iconName = iconName,
@@ -388,440 +291,291 @@ fun ExpenseBooksScreen(
         )
     }
 
-    // Delete Confirmation Dialog
     bookToDelete?.let { book ->
-        AlertDialog(
-            onDismissRequest = { bookToDelete = null },
-            title = { Text("Delete Expense Book") },
-            text = { Text("Are you sure you want to delete '${book.name}'? Existing transactions will remain in the database but will be detached from this book.") },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        viewModel.deleteBook(book)
-                        bookToDelete = null
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = ExpenseRed)
-                ) {
-                    Text("Delete")
-                }
+        PremiumConfirmSheet(
+            title = "Delete Expense Book",
+            message = "Are you sure you want to delete '${book.name}'? Existing transactions will remain in the database but will be detached from this book.",
+            confirmText = "Delete",
+            icon = Icons.Default.Delete,
+            onConfirm = {
+                viewModel.deleteBook(book)
+                bookToDelete = null
             },
-            dismissButton = {
-                TextButton(onClick = { bookToDelete = null }) {
-                    Text("Cancel")
-                }
-            }
+            onDismiss = { bookToDelete = null }
         )
     }
 }
 
 @Composable
-fun ExpenseBookCard(
+private fun BookCard(
     summary: ExpenseBookSummary,
     currency: String,
+    totalAll: Double,
     onClick: () -> Unit,
-    onEdit: () -> Unit,
-    onDelete: () -> Unit,
-    onToggleArchive: () -> Unit,
+    onQuickAdd: () -> Unit,
     onSetDefault: () -> Unit,
-    onQuickAddTransaction: () -> Unit
+    onEdit: () -> Unit,
+    onToggleArchive: () -> Unit,
+    onDelete: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val book = summary.book
-    val accentColor = parseColorSafe(book.colorHex)
-    val icon = getBookIcon(book.iconName)
-    var showMenu by remember { mutableStateOf(false) }
+    val color = parseColorSafe(book.colorHex)
+    val hasBudget = book.budget > 0.0
+    val barFraction = if (hasBudget) summary.budgetProgress.coerceIn(0f, 1f)
+    else if (totalAll > 0.0) (summary.totalExpense / totalAll).toFloat().coerceIn(0f, 1f) else 0f
+    val barColor = if (hasBudget && summary.budgetProgress >= 1f) ExpenseRed else if (hasBudget && summary.budgetProgress >= 0.85f) WarningAmber else color
 
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { onClick() }
-            .testTag("expense_book_card_${book.id}"),
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface
-        ),
-        border = BorderStroke(1.2.dp, accentColor.copy(alpha = 0.45f)),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+    PremiumCard(
+        modifier = modifier.fillMaxWidth().testTag("expense_book_card_${book.id}"),
+        corner = 22.dp,
+        onClick = onClick
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.weight(1f)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(color.copy(alpha = 0.16f))
+                        .border(0.5.dp, color.copy(alpha = 0.32f), RoundedCornerShape(14.dp)),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(44.dp)
-                            .clip(CircleShape)
-                            .background(accentColor.copy(alpha = 0.18f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            icon,
-                            contentDescription = null,
-                            tint = accentColor,
-                            modifier = Modifier.size(24.dp)
+                    Icon(getBookIcon(book.iconName), contentDescription = null, tint = color, modifier = Modifier.size(22.dp))
+                }
+                Spacer(Modifier.width(13.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = book.name,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
                         )
+                        if (book.isDefault) {
+                            Spacer(Modifier.width(7.dp))
+                            StatusChip(text = "DEFAULT", color = MaterialTheme.colorScheme.primary)
+                        }
                     }
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Column {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = book.name,
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold, fontSize = 16.sp),
-                                maxLines = 1
-                            )
-                            if (book.isDefault) {
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Surface(
-                                    shape = RoundedCornerShape(6.dp),
-                                    color = RoyalGold.copy(alpha = 0.2f)
-                                ) {
-                                    Text(
-                                        text = "DEFAULT",
-                                        style = MaterialTheme.typography.labelSmall.copy(
-                                            fontSize = 9.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = RoyalGold
-                                        ),
-                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                    )
-                                }
-                            }
-                        }
-                        if (book.description.isNotBlank()) {
-                            Text(
-                                text = book.description,
-                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1
-                            )
-                        }
+                    if (book.description.isNotBlank()) {
+                        Text(
+                            text = book.description,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
-
-                Box {
-                    IconButton(
-                        onClick = { showMenu = true },
-                        modifier = Modifier.testTag("book_menu_button_${book.id}")
-                    ) {
-                        Icon(Icons.Default.MoreVert, contentDescription = "Options")
-                    }
-
-                    DropdownMenu(
-                        expanded = showMenu,
-                        onDismissRequest = { showMenu = false }
-                    ) {
-                        DropdownMenuItem(
-                            text = { Text("Quick Add Expense") },
-                            onClick = {
-                                showMenu = false
-                                onQuickAddTransaction()
-                            },
-                            leadingIcon = { Icon(Icons.Default.Add, contentDescription = null) }
-                        )
-                        if (!book.isDefault && !book.isArchived) {
-                            DropdownMenuItem(
-                                text = { Text("Set as Default") },
-                                onClick = {
-                                    showMenu = false
-                                    onSetDefault()
-                                },
-                                leadingIcon = { Icon(Icons.Default.CheckCircle, contentDescription = null) }
-                            )
-                        }
-                        DropdownMenuItem(
-                            text = { Text("Edit Book") },
-                            onClick = {
-                                showMenu = false
-                                onEdit()
-                            },
-                            leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null) }
-                        )
-                        DropdownMenuItem(
-                            text = { Text(if (book.isArchived) "Unarchive" else "Archive") },
-                            onClick = {
-                                showMenu = false
-                                onToggleArchive()
-                            },
-                            leadingIcon = {
-                                Icon(
-                                    if (book.isArchived) Icons.Default.Unarchive else Icons.Default.Archive,
-                                    contentDescription = null
-                                )
-                            }
-                        )
-                        if (!book.isDefault) {
-                            DropdownMenuItem(
-                                text = { Text("Delete Book", color = ExpenseRed) },
-                                onClick = {
-                                    showMenu = false
-                                    onDelete()
-                                },
-                                leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null, tint = ExpenseRed) }
-                            )
-                        }
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(14.dp))
-
-            // Spending & Budget Numbers
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Bottom
-            ) {
-                Column {
-                    Text(
-                        text = "Total Spent",
-                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                Column(horizontalAlignment = Alignment.End) {
                     Text(
                         text = CurrencyFormatter.format(summary.totalExpense, currency),
-                        style = MaterialTheme.typography.titleLarge.copy(
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 20.sp,
-                            color = MaterialTheme.colorScheme.onSurface
-                        ).asAmount()
+                        style = MaterialTheme.typography.titleMedium.asAmount(),
+                        color = MaterialTheme.colorScheme.onSurface
                     )
+                    Text("Total Spent", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-
-                Column(horizontalAlignment = Alignment.End) {
-                    if (book.budget > 0) {
-                        val pct = ((summary.totalExpense / book.budget) * 100).toInt()
-                        Text(
-                            text = "Budget: ${CurrencyFormatter.format(book.budget, currency)}",
-                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Text(
-                            text = "$pct% used",
-                            style = MaterialTheme.typography.bodySmall.copy(
-                                fontWeight = FontWeight.Bold,
-                                color = if (pct > 100) ExpenseRed else if (pct > 85) PrestigeGold else IncomeGreen
-                            )
-                        )
-                    } else {
-                        Text(
-                            text = "${summary.transactionCount} transactions",
-                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                PremiumOverflowMenu(
+                    contentDescription = "Options for ${book.name}",
+                    modifier = Modifier.testTag("book_menu_button_${book.id}")
+                ) { dismiss ->
+                    PremiumMenuItem("Quick Add Expense", Icons.Default.Bolt, onClick = { dismiss(); onQuickAdd() })
+                    if (!book.isDefault) {
+                        PremiumMenuItem("Set as Default", Icons.Default.Star, onClick = { dismiss(); onSetDefault() })
                     }
+                    PremiumMenuItem("Edit Book", Icons.Default.Edit, onClick = { dismiss(); onEdit() })
+                    PremiumMenuItem(
+                        text = if (book.isArchived) "Unarchive" else "Archive",
+                        icon = if (book.isArchived) Icons.Default.Unarchive else Icons.Default.Archive,
+                        onClick = { dismiss(); onToggleArchive() }
+                    )
+                    PremiumMenuItem("Delete Book", Icons.Default.Delete, danger = true, onClick = { dismiss(); onDelete() })
                 }
             }
-
-            // Budget Progress Bar if budget set
-            if (book.budget > 0) {
-                Spacer(modifier = Modifier.height(8.dp))
-                val progress = (summary.totalExpense / book.budget).toFloat().coerceIn(0f, 1f)
-                val barColor = if (summary.totalExpense > book.budget) ExpenseRed else accentColor
-                LinearProgressIndicator(
-                    progress = { progress },
+            Spacer(Modifier.height(14.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(5.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.surfaceVariant)
+            ) {
+                Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .height(6.dp)
-                        .clip(RoundedCornerShape(3.dp)),
-                    color = barColor,
-                    trackColor = MaterialTheme.colorScheme.surfaceVariant
+                        .fillMaxHeight()
+                        .fillMaxWidth(barFraction)
+                        .clip(CircleShape)
+                        .background(barColor)
                 )
             }
+            Text(
+                text = buildString {
+                    if (hasBudget) append("Budget: ${CurrencyFormatter.format(book.budget, currency)} • ${(summary.budgetProgress * 100).toInt()}% used • ")
+                    append("${summary.transactionCount} transactions")
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 8.dp)
+            )
         }
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+/** New / edit book as a bottom sheet: name, description, budget, icon grid, colour swatches, default switch. */
 @Composable
-fun AddEditExpenseBookDialog(
+private fun BookFormSheet(
     book: ExpenseBook?,
     currency: String,
     onDismiss: () -> Unit,
-    onSave: (name: String, desc: String, iconName: String, colorHex: String, budget: Double, isDefault: Boolean) -> Unit
+    onSave: (String, String, String, String, Double, Boolean) -> Unit
 ) {
     var name by remember { mutableStateOf(book?.name ?: "") }
     var description by remember { mutableStateOf(book?.description ?: "") }
-    var budgetText by remember { mutableStateOf(if (book != null && book.budget > 0) book.budget.toInt().toString() else "") }
-    var selectedIcon by remember { mutableStateOf(book?.iconName ?: "Wallet") }
-    var selectedColor by remember { mutableStateOf(book?.colorHex ?: "#E5C378") }
+    var budgetText by remember { mutableStateOf(if ((book?.budget ?: 0.0) > 0.0) book!!.budget.toString().removeSuffix(".0") else "") }
+    var iconName by remember { mutableStateOf(book?.iconName ?: BOOK_ICONS.first().first) }
+    var colorHex by remember { mutableStateOf(book?.colorHex ?: BOOK_COLORS.first()) }
     var isDefault by remember { mutableStateOf(book?.isDefault ?: false) }
-    var nameError by remember { mutableStateOf(false) }
+    var showError by remember { mutableStateOf(false) }
+    val accent = parseColorSafe(colorHex)
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
+    PremiumSheet(onDismiss = onDismiss) {
+        SheetHeader(
+            title = if (book == null) "New Book" else "Edit Book",
+            subtitle = "A separate ledger for a trip, project or business."
+        )
+        PremiumField(
+            label = "Book Name *",
+            value = name,
+            onValueChange = {
+                name = it
+                showError = false
+            },
+            placeholder = "e.g. Goa Trip",
+            isError = showError && name.isBlank(),
+            modifier = Modifier.testTag("book_name_input")
+        )
+        if (showError && name.isBlank()) {
             Text(
-                text = if (book == null) "Create Expense Book" else "Edit Expense Book",
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                text = "Name is required",
+                color = ExpenseRed,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(start = 6.dp, top = 6.dp)
             )
-        },
-        text = {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = {
-                        name = it
-                        if (it.isNotBlank()) nameError = false
-                    },
-                    label = { Text("Book Name *") },
-                    placeholder = { Text("e.g. Goa Trip, Renovation, Freelance") },
-                    isError = nameError,
-                    supportingText = if (nameError) { { Text("Name is required") } } else null,
-                    singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("book_name_input")
-                )
+        }
+        Spacer(Modifier.height(12.dp))
+        PremiumField(
+            label = "Description (Optional)",
+            value = description,
+            onValueChange = { description = it },
+            placeholder = "What is this book for?",
+            modifier = Modifier.testTag("book_description_input")
+        )
+        Spacer(Modifier.height(12.dp))
+        PremiumField(
+            label = "Budget (Optional, $currency)",
+            value = budgetText,
+            onValueChange = { budgetText = it.filter { c -> c.isDigit() || c == '.' } },
+            placeholder = "0",
+            keyboardType = KeyboardType.Decimal,
+            prefix = currency,
+            modifier = Modifier.testTag("book_budget_input")
+        )
 
-                OutlinedTextField(
-                    value = description,
-                    onValueChange = { description = it },
-                    label = { Text("Description (Optional)") },
-                    placeholder = { Text("e.g. Flight, hotel & dinner ledger") },
-                    maxLines = 2,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("book_description_input")
-                )
-
-                OutlinedTextField(
-                    value = budgetText,
-                    onValueChange = { budgetText = it },
-                    label = { Text("Spending Budget ($currency) (Optional)") },
-                    placeholder = { Text("e.g. 50000") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("book_budget_input")
-                )
-
-                // Icon Picker
-                Text(
-                    text = "SELECT ICON",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    BOOK_ICONS.forEach { (iconKey, vector) ->
-                        val isSelected = selectedIcon.equals(iconKey, ignoreCase = true)
+        Text(
+            text = "SELECT ICON",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 4.dp, top = 16.dp, bottom = 8.dp)
+        )
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            BOOK_ICONS.chunked(5).forEach { rowIcons ->
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    rowIcons.forEach { (iconKey, icon) ->
+                        val selected = iconKey == iconName
+                        val shape = RoundedCornerShape(14.dp)
                         Box(
                             modifier = Modifier
-                                .size(36.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    if (isSelected) RoyalGold else MaterialTheme.colorScheme.surfaceVariant
-                                )
-                                .clickable { selectedIcon = iconKey },
+                                .weight(1f)
+                                .aspectRatio(1f)
+                                .clip(shape)
+                                .background(if (selected) accent.copy(alpha = 0.14f) else MaterialTheme.colorScheme.background)
+                                .border(1.5.dp, if (selected) accent else Color.Transparent, shape)
+                                .pressable(pressedScale = 0.94f, onClick = { iconName = iconKey }),
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(
-                                vector,
-                                contentDescription = iconKey,
-                                tint = if (isSelected) ObsidianBlack else MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.size(20.dp)
-                            )
+                            Icon(icon, contentDescription = iconKey, tint = if (selected) accent else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(22.dp))
                         }
                     }
                 }
+            }
+        }
 
-                // Color Picker
-                Text(
-                    text = "THEME COLOR",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    BOOK_COLORS.forEach { hex ->
-                        val isSelected = selectedColor.equals(hex, ignoreCase = true)
-                        val color = parseColorSafe(hex)
+        Text(
+            text = "THEME COLOR",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 4.dp, top = 16.dp, bottom = 8.dp)
+        )
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            BOOK_COLORS.chunked(5).forEach { rowColors ->
+                Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                    rowColors.forEach { hex ->
+                        val c = parseColorSafe(hex)
+                        val selected = hex == colorHex
                         Box(
                             modifier = Modifier
-                                .size(32.dp)
+                                .size(40.dp)
                                 .clip(CircleShape)
-                                .background(color)
-                                .clickable { selectedColor = hex },
+                                .background(c)
+                                .border(
+                                    width = if (selected) 3.dp else 0.5.dp,
+                                    color = if (selected) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.outline.copy(alpha = 0.3f),
+                                    shape = CircleShape
+                                )
+                                .pressable(pressedScale = 0.92f, onClick = { colorHex = hex }),
                             contentAlignment = Alignment.Center
                         ) {
-                            if (isSelected) {
-                                Icon(
-                                    Icons.Default.Check,
-                                    contentDescription = "Selected",
-                                    tint = ObsidianBlack,
-                                    modifier = Modifier.size(18.dp)
-                                )
+                            if (selected) {
+                                Icon(Icons.Default.Check, contentDescription = "Selected", tint = Color.White, modifier = Modifier.size(20.dp))
                             }
                         }
                     }
                 }
-
-                // Set as Default Switch
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column {
-                        Text(
-                            text = "Set as Default Book",
-                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold)
-                        )
-                        Text(
-                            text = "Auto-selected for new transactions",
-                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Switch(
-                        checked = isDefault,
-                        onCheckedChange = { isDefault = it },
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = ObsidianBlack,
-                            checkedTrackColor = RoyalGold
-                        )
-                    )
-                }
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    if (name.isBlank()) {
-                        nameError = true
-                        return@Button
-                    }
-                    val budget = budgetText.toDoubleOrNull() ?: 0.0
-                    onSave(name, description, selectedIcon, selectedColor, budget, isDefault)
-                },
-                colors = ButtonDefaults.buttonColors(containerColor = RoyalGold, contentColor = ObsidianBlack),
-                modifier = Modifier.testTag("save_expense_book_button")
-            ) {
-                Text("Save", fontWeight = FontWeight.Bold)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Cancel")
             }
         }
-    )
+
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(top = 18.dp, start = 4.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    "Set as Default Book",
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    "Auto-selected for new transactions",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            PremiumSwitch(checked = isDefault, onCheckedChange = { isDefault = it })
+        }
+        Spacer(Modifier.height(16.dp))
+        PremiumButton(
+            text = "Save book",
+            onClick = {
+                if (name.isBlank()) {
+                    showError = true
+                } else {
+                    onSave(name.trim(), description.trim(), iconName, colorHex, budgetText.toDoubleOrNull() ?: 0.0, isDefault)
+                }
+            },
+            modifier = Modifier.testTag("save_book_button")
+        )
+        PremiumButton(text = "Cancel", onClick = onDismiss, style = PremiumButtonStyle.Plain)
+    }
 }

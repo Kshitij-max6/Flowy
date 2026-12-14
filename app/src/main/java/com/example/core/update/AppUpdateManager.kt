@@ -1,7 +1,9 @@
 package com.example.core.update
 
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -30,7 +32,10 @@ data class UpdateInfo(
     val apkUrl: String,
     val apkSizeBytes: Long,
     val sha256: String?,
-    val releasePageUrl: String
+    val releasePageUrl: String,
+    /** What the release workflow derives from the tag (major*10000 + minor*100 + patch); 0 when unknown. */
+    val versionCode: Long = 0L,
+    val apkName: String = ""
 )
 
 sealed class UpdateCheckResult {
@@ -50,7 +55,9 @@ sealed class DownloadResult {
  *
  * Release conventions (see RELEASING.md):
  *  - tag is `v<versionName>`, e.g. `v1.2.0`
- *  - one `.apk` asset is attached; GitHub records its SHA-256 as the asset `digest`
+ *  - assets are `Flowly-v<versionName>.apk` and `Flowly-v<versionName>.apk.sha256` (debug/unsigned APKs are never offered)
+ *  - the APK's versionCode is major*10000 + minor*100 + patch of the tag, so a release is only offered when it is
+ *    newer by name AND by versionCode (see versionCodeFor), and the downloaded APK must report the same versionName
  *  - the release notes contain `[required]` for an emergency update the user cannot skip
  */
 object AppUpdateManager {
@@ -89,9 +96,8 @@ object AppUpdateManager {
     private const val GITHUB_API = "https://api.github.com"
     private val REPO_PATTERN = Regex("[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
     private val VERSION_PATTERN = Regex("\\d+(\\.\\d+)*")
-    private val SHA256_HEX = Regex("[A-Fa-f0-9]{64}")
-    // One `sha256sum` line: 64 hex digits, then (optionally) whitespace, an optional binary-mode `*`, and the file name.
-    private val CHECKSUM_LINE = Regex("([A-Fa-f0-9]{64})(?:\\s+\\*?(\\S.*))?")
+    private val STRICT_VERSION = Regex("(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)")
+    private val SHA256_HEX = Regex("[0-9a-fA-F]{64}")
 
     internal const val MSG_BAD_REPO =
         "This build doesn't know which GitHub repository to check. Build it with the release workflow, or set flowly.updateRepo=owner/repo in gradle.properties"
@@ -105,9 +111,11 @@ object AppUpdateManager {
             val repo = BuildConfig.UPDATE_REPO
             if (!isValidRepo(repo)) return@withContext UpdateCheckResult.Failed(MSG_BAD_REPO)
             if (!force && !isDailyCheckDue(context)) return@withContext UpdateCheckResult.UpToDate
-            fetchLatest(repo, BuildConfig.VERSION_NAME, force) {
-                prefs(context).edit().putLong(KEY_LAST_CHECK, System.currentTimeMillis()).apply()
-            }
+            fetchLatest(
+                repo, BuildConfig.VERSION_NAME, force,
+                markChecked = { prefs(context).edit().putLong(KEY_LAST_CHECK, System.currentTimeMillis()).apply() },
+                currentVersionCode = BuildConfig.VERSION_CODE.toLong()
+            )
         }
 
     /**
@@ -120,14 +128,18 @@ object AppUpdateManager {
         currentVersion: String,
         force: Boolean,
         apiBase: String = GITHUB_API,
-        markChecked: () -> Unit = {}
+        markChecked: () -> Unit = {},
+        currentVersionCode: Long? = null
     ): UpdateCheckResult {
         if (!isValidRepo(repo)) return UpdateCheckResult.Failed(MSG_BAD_REPO)
         return try {
             val conn = (URL("$apiBase/repos/$repo/releases/latest").openConnection() as HttpURLConnection).apply {
                 connectTimeout = 10_000
                 readTimeout = 15_000
+                useCaches = false // never act on a cached answer about which release is current
                 setRequestProperty("Accept", "application/vnd.github+json")
+                setRequestProperty("X-GitHub-Api-Version", "2022-11-28")
+                setRequestProperty("Cache-Control", "no-cache")
                 setRequestProperty("User-Agent", "Flowly-Android/$currentVersion")
             }
             val code = conn.responseCode
@@ -145,7 +157,7 @@ object AppUpdateManager {
                 else -> {
                     val body = conn.inputStream.bufferedReader().use { it.readText() }
                     markChecked()
-                    parseRelease(body, currentVersion) { fetchSha(it) }
+                    parseRelease(body, currentVersion, { fetchSha(it) }, currentVersionCode)
                 }
             }
         } catch (e: Exception) {
@@ -154,7 +166,12 @@ object AppUpdateManager {
     }
 
     /** Turns GitHub's `releases/latest` JSON into a result; anything unexpected is a failure, never an update. */
-    internal fun parseRelease(body: String, currentVersion: String, fetchSha: (String) -> String?): UpdateCheckResult {
+    internal fun parseRelease(
+        body: String,
+        currentVersion: String,
+        fetchSha: (String) -> String?,
+        currentVersionCode: Long? = null
+    ): UpdateCheckResult {
         val json = try {
             JSONObject(body)
         } catch (_: JSONException) {
@@ -167,28 +184,43 @@ object AppUpdateManager {
         if (tag.isEmpty()) return UpdateCheckResult.Failed("GitHub sent a release without a version. Please try again later.")
         if (!isNewer(tag, currentVersion)) return UpdateCheckResult.UpToDate
 
+        // Second gate: the release must also be newer by versionCode. A tag the release workflow could not have
+        // produced (no clean X.Y.Z) is never offered, so a stray tag cannot trigger a false "update available".
+        val tagCode = versionCodeFor(tag)
+        if (currentVersionCode != null && (tagCode == null || tagCode <= currentVersionCode)) return UpdateCheckResult.UpToDate
+
         val assets = json.optJSONArray("assets")
-        val apkAssets = mutableListOf<JSONObject>()
-        var shaAsset: String? = null
-        val expectedApkName = "Flowly-v$tag.apk"
-        if (assets != null) {
-            for (i in 0 until assets.length()) {
-                val a = assets.optJSONObject(i) ?: continue
-                val name = a.optString("name")
-                if (name.endsWith(".apk", true)) apkAssets += a
-                if (name == "$expectedApkName.sha256") shaAsset = a.optString("browser_download_url")
-            }
+        val files = ArrayList<JSONObject>()
+        if (assets != null) for (i in 0 until assets.length()) assets.optJSONObject(i)?.let { files.add(it) }
+
+        // Production APKs only: debug and unsigned builds are never offered.
+        val apkCandidates = files.filter {
+            val name = it.optString("name")
+            name.endsWith(".apk", true) && !name.contains("debug", true) && !name.contains("unsigned", true)
         }
-        if (apkAssets.size != 1 || apkAssets.singleOrNull()?.optString("name") != expectedApkName) {
-            return UpdateCheckResult.Failed("Release must contain exactly one APK named $expectedApkName")
-        }
-        val apkAsset = apkAssets.single()
-        if (apkAsset.optString("browser_download_url").isBlank()) {
-            return UpdateCheckResult.Failed("Release APK has no download URL")
-        }
+        val apkAsset = apkCandidates.firstOrNull { it.optString("name").equals("Flowly-v$tag.apk", true) }
+            ?: apkCandidates.singleOrNull()
+            ?: return UpdateCheckResult.Failed(
+                if (apkCandidates.size > 1) "This release has more than one APK, so the app can't tell which one is the production build."
+                else "Release has no production APK attached"
+            )
+        val apkUrl = apkAsset.optString("browser_download_url")
+        if (apkUrl.isBlank()) return UpdateCheckResult.Failed("Release has no APK attached")
+        val apkName = apkAsset.optString("name")
+
+        // Only the checksum file that belongs to this APK counts.
+        val shaAssetUrl = files.firstOrNull { it.optString("name").equals("$apkName.sha256", true) }
+            ?.optString("browser_download_url")?.takeIf { it.isNotBlank() }
 
         var sha = apkAsset.optString("digest").removePrefix("sha256:").takeIf { SHA256_HEX.matches(it) }
-        if (sha == null && !shaAsset.isNullOrBlank()) sha = fetchSha(shaAsset)?.takeIf { SHA256_HEX.matches(it) }
+        if (sha == null && shaAssetUrl != null) sha = fetchSha(shaAssetUrl)?.trim()?.takeIf { SHA256_HEX.matches(it) }
+        if (sha == null) {
+            // An update that can never be installed must not be announced.
+            return UpdateCheckResult.Failed(
+                if (shaAssetUrl != null) "The checksum file for version $tag couldn't be read or is invalid, so the update can't be verified. Please try again later."
+                else "Version $tag has no checksum file attached, so the update can't be verified."
+            )
+        }
 
         val notes = json.optString("body")
         return UpdateCheckResult.Available(
@@ -196,10 +228,12 @@ object AppUpdateManager {
                 versionName = tag,
                 notes = notes.replace("[required]", "", ignoreCase = true).trim(),
                 required = notes.contains("[required]", ignoreCase = true),
-                apkUrl = apkAsset.optString("browser_download_url"),
+                apkUrl = apkUrl,
                 apkSizeBytes = apkAsset.optLong("size"),
-                sha256 = sha?.lowercase(),
-                releasePageUrl = json.optString("html_url")
+                sha256 = sha.lowercase(),
+                releasePageUrl = json.optString("html_url"),
+                versionCode = tagCode ?: 0L,
+                apkName = apkName
             )
         )
     }
@@ -218,28 +252,29 @@ object AppUpdateManager {
         else -> e.localizedMessage ?: "Could not reach GitHub"
     }
 
-    /**
-     * Reads a `sha256sum`-style checksum file: exactly one line, `<64 hex digits>  <file name>` (a bare hash is also
-     * accepted). Returns the lower-case hash, or null when the content is empty, has several lines, is not a real
-     * SHA-256, or names a different file than [apkName] (a checksum that belongs to another APK must never be used).
-     */
-    internal fun parseChecksum(content: String, apkName: String): String? {
-        val lines = content.lines().map { it.trim() }.filter { it.isNotEmpty() }
-        if (lines.size != 1) return null
-        val match = CHECKSUM_LINE.matchEntire(lines[0]) ?: return null
-        val namedFile = match.groupValues[2].trim()
-        if (namedFile.isNotEmpty() && namedFile != apkName) return null
-        return match.groupValues[1].lowercase()
-    }
-
+    /** Reads a `.sha256` file ("<64 hex>  <name>"); anything that is not a 64-digit hex checksum is rejected. */
     private fun fetchSha(url: String): String? = try {
-        // The checksum asset is named "<apk name>.sha256", so the APK it must describe is the URL's file name minus that suffix.
-        val apkName = url.substringBefore('?').substringAfterLast('/').removeSuffix(".sha256")
         val conn = URL(url).openConnection() as HttpURLConnection
         conn.connectTimeout = 10_000; conn.readTimeout = 15_000
+        conn.instanceFollowRedirects = true
+        conn.useCaches = false
         if (conn.responseCode != 200) null
-        else parseChecksum(conn.inputStream.bufferedReader().use { it.readText() }, apkName)
+        else conn.inputStream.bufferedReader().use { it.readText() }.trim().split(Regex("\\s+")).firstOrNull()
+            ?.takeIf { SHA256_HEX.matches(it) }
     } catch (_: Exception) { null }
+
+    /**
+     * The versionCode the release workflow gives a tag: major*10000 + minor*100 + patch. Null for anything that is not
+     * a clean X.Y.Z within the workflow's limits (so it could not have been built by it).
+     */
+    internal fun versionCodeFor(version: String): Long? {
+        val m = STRICT_VERSION.matchEntire(version.trim().removePrefix("v").removePrefix("V")) ?: return null
+        val major = m.groupValues[1].toLongOrNull() ?: return null
+        val minor = m.groupValues[2].toLongOrNull() ?: return null
+        val patch = m.groupValues[3].toLongOrNull() ?: return null
+        if (major > 999 || minor > 99 || patch > 99) return null
+        return major * 10_000 + minor * 100 + patch
+    }
 
     /**
      * Numeric semantic comparison, ignores suffixes like -beta. Anything that isn't a dotted number
@@ -268,8 +303,11 @@ object AppUpdateManager {
         info: UpdateInfo,
         onProgress: (Float) -> Unit
     ): DownloadResult = withContext(Dispatchers.IO) {
-        val expected = info.sha256
-            ?: return@withContext DownloadResult.Failed("This release has no checksum, so it can't be verified. Update was not installed.")
+        val expected = info.sha256?.takeIf { SHA256_HEX.matches(it) }?.lowercase()
+            ?: return@withContext DownloadResult.Failed("This release has no valid checksum, so it can't be verified. Update was not installed.")
+        if (!info.apkUrl.startsWith("https://")) {
+            return@withContext DownloadResult.Failed("The download link is not secure (https), so the update was not downloaded.")
+        }
         val dir = File(context.cacheDir, "updates").apply { mkdirs() }
         dir.listFiles()?.forEach { it.delete() }
         val out = File(dir, "flowly-${info.versionName}.apk")
@@ -279,7 +317,12 @@ object AppUpdateManager {
                 instanceFollowRedirects = true
                 setRequestProperty("User-Agent", "Flowly-Android/${BuildConfig.VERSION_NAME}")
             }
-            if (conn.responseCode != 200) return@withContext DownloadResult.Failed("Download failed (${conn.responseCode})")
+            if (conn.responseCode != 200) {
+                return@withContext DownloadResult.Failed(
+                    if (conn.responseCode == 404) "The update file is no longer on GitHub (404). Check for updates again."
+                    else "Download failed (${conn.responseCode}). Please try again."
+                )
+            }
             val total = conn.contentLengthLong.takeIf { it > 0 } ?: info.apkSizeBytes
             val digest = MessageDigest.getInstance("SHA-256")
             var done = 0L
@@ -297,30 +340,43 @@ object AppUpdateManager {
                 }
             }
             val actual = digest.digest().joinToString("") { "%02x".format(it) }
+            if (total > 0 && info.apkSizeBytes > 0 && done != total) {
+                out.delete()
+                return@withContext DownloadResult.Failed("The download was cut short. Please try again.")
+            }
             if (actual != expected) {
                 out.delete()
                 return@withContext DownloadResult.Failed("The download is corrupted (checksum mismatch). Please try again.")
             }
-            verifyPackage(context, out)?.let { problem ->
+            verifyPackage(context, out, info)?.let { problem ->
                 out.delete()
                 return@withContext DownloadResult.Failed(problem)
             }
             DownloadResult.Ready(out)
         } catch (e: Exception) {
             out.delete()
-            DownloadResult.Failed(e.localizedMessage ?: "Download failed")
+            DownloadResult.Failed(describeFailure(e))
         }
     }
 
     /** Returns null when the APK is the same app, newer, and signed with the same key; otherwise a reason. */
     @Suppress("DEPRECATION")
-    private fun verifyPackage(context: Context, apk: File): String? {
+    private fun verifyPackage(context: Context, apk: File, info: UpdateInfo): String? {
         val pm = context.packageManager
         val flags = if (Build.VERSION.SDK_INT >= 28) PackageManager.GET_SIGNING_CERTIFICATES else PackageManager.GET_SIGNATURES
         val candidate = pm.getPackageArchiveInfo(apk.path, flags) ?: return "The downloaded file is not a valid app package."
         if (candidate.packageName != context.packageName) return "The downloaded file belongs to a different app."
         val installed = pm.getPackageInfo(context.packageName, flags)
         if (versionCodeOf(candidate) <= versionCodeOf(installed)) return "The downloaded build is not newer than the installed one."
+        if (candidate.versionName?.trim() != info.versionName) {
+            return "The downloaded file says it is version ${candidate.versionName ?: "unknown"}, not ${info.versionName} as the release claims. Update was not installed."
+        }
+        if (info.versionCode > 0 && versionCodeOf(candidate) != info.versionCode) {
+            return "The downloaded file's version number doesn't match its release. Update was not installed."
+        }
+        if ((candidate.applicationInfo?.flags ?: 0) and ApplicationInfo.FLAG_DEBUGGABLE != 0) {
+            return "The downloaded file is a debug build, not a production release. Update was not installed."
+        }
         val a = signerHashes(candidate)
         val b = signerHashes(installed)
         // Same signing key (or a rotated key whose history includes the installed one).
@@ -358,15 +414,31 @@ object AppUpdateManager {
         )
     }
 
-    /** Saves a safety copy of the data, then opens the system installer. */
-    fun install(context: Context, apk: File) {
-        DatabaseSafety.createPreUpdateBackup(context, checkpointFirst = true)
-        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", apk)
-        context.startActivity(
-            Intent(Intent.ACTION_VIEW).apply {
-                setDataAndType(uri, "application/vnd.android.package-archive")
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-        )
+    /**
+     * Saves a safety copy of the data, then opens the system installer.
+     * Returns null when the installer was opened, otherwise a plain-language reason (nothing is thrown at the user).
+     */
+    fun install(context: Context, apk: File): String? {
+        try {
+            DatabaseSafety.createPreUpdateBackup(context, checkpointFirst = true)
+        } catch (e: Exception) {
+            return "Couldn't save a safety copy of your data, so the update was not started. ${e.localizedMessage ?: ""}".trim()
+        }
+        return try {
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", apk)
+            context.startActivity(
+                Intent(Intent.ACTION_VIEW).apply {
+                    setDataAndType(uri, "application/vnd.android.package-archive")
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+            )
+            null
+        } catch (_: ActivityNotFoundException) {
+            "This phone has no installer that can open the update. Download the APK from the release page instead."
+        } catch (_: SecurityException) {
+            "Android blocked the installer. Allow installs from Flowly in Settings, then try again."
+        } catch (e: Exception) {
+            "Couldn't start the installer: ${e.localizedMessage ?: "unknown error"}"
+        }
     }
 }

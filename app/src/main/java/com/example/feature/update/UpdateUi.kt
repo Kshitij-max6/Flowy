@@ -43,6 +43,14 @@ fun AppUpdateHost(viewModel: UpdateViewModel = activityUpdateViewModel()) {
             text = {
                 Column {
                     Text("Flowly ${info.versionName} is ready (you have ${BuildConfig.VERSION_NAME}).")
+                    if (info.apkSizeBytes > 0) {
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = "Package size: ${"%.1f".format(info.apkSizeBytes / (1024.0 * 1024.0))} MB",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                     if (required) {
                         Spacer(Modifier.height(6.dp))
                         Text(
@@ -58,6 +66,12 @@ fun AppUpdateHost(viewModel: UpdateViewModel = activityUpdateViewModel()) {
                     if (state.downloading) {
                         Spacer(Modifier.height(14.dp))
                         LinearProgressIndicator(progress = { state.progress }, modifier = Modifier.fillMaxWidth())
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = "${(state.progress * 100).toInt()}%",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                     state.message?.let {
                         Spacer(Modifier.height(10.dp))

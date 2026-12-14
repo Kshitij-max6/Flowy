@@ -1,13 +1,10 @@
 package com.example.feature.goals
 
 import android.app.DatePickerDialog
-import com.example.ui.theme.asAmount
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,77 +20,91 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.CardGiftcard
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Flight
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LaptopMac
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Savings
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Shield
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CheckboxDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.core.ui.AppleIconButton
-import com.example.core.ui.ConfirmDeleteDialog
+import com.example.core.ui.AccentTile
 import com.example.core.ui.EmptyState
+import com.example.core.ui.PremiumButton
+import com.example.core.ui.PremiumButtonStyle
+import com.example.core.ui.PremiumCard
+import com.example.core.ui.PremiumConfirmSheet
+import com.example.core.ui.PremiumField
+import com.example.core.ui.PremiumMenuItem
+import com.example.core.ui.PremiumOverflowMenu
+import com.example.core.ui.PremiumPillButton
+import com.example.core.ui.PremiumSheet
+import com.example.core.ui.PremiumSwitch
+import com.example.core.ui.PremiumTitle
+import com.example.core.ui.PremiumTopBar
+import com.example.core.ui.SelectChip
+import com.example.core.ui.SheetHeader
+import com.example.core.ui.StatusChip
+import com.example.core.ui.premiumEntrance
 import com.example.core.util.CurrencyFormatter
 import com.example.core.util.DateUtils
 import com.example.domain.model.GoalContribution
 import com.example.domain.model.GoalDetail
-import com.example.ui.theme.EmeraldPrimary
 import com.example.ui.theme.ExpenseRed
+import com.example.ui.theme.IncomeGreen
+import com.example.ui.theme.asAmount
+import com.example.ui.theme.pressable
 import java.util.Calendar
 
-@OptIn(ExperimentalMaterial3Api::class)
+// =============================================================================
+// FINANCIAL GOALS: premium redesign
+//   * total-saved hero, a progress ring per goal, a "Reached" badge when complete
+//   * Add Funds / New goal / History are bottom sheets; the ViewModel is unchanged
+// =============================================================================
+
+private val GoalIcons: List<Pair<String, ImageVector>> = listOf(
+    "LaptopMac" to Icons.Default.LaptopMac,
+    "Shield" to Icons.Default.Shield,
+    "Flight" to Icons.Default.Flight,
+    "Home" to Icons.Default.Home,
+    "DirectionsCar" to Icons.Default.DirectionsCar,
+    "School" to Icons.Default.School,
+    "CardGiftcard" to Icons.Default.CardGiftcard,
+    "Savings" to Icons.Default.Savings
+)
+
+private fun goalIcon(name: String): ImageVector = GoalIcons.firstOrNull { it.first == name }?.second ?: Icons.Default.Savings
+
 @Composable
 fun GoalsScreen(
     viewModel: GoalsViewModel,
@@ -103,577 +114,316 @@ fun GoalsScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
-    Column(
+    LazyColumn(
         modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
             .statusBarsPadding()
-            .testTag("goals_screen")
+            .testTag("goals_screen"),
+        contentPadding = PaddingValues(bottom = 96.dp)
     ) {
-        // Top App Bar
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            AppleIconButton(
-                icon = Icons.AutoMirrored.Filled.ArrowBack,
-                contentDescription = "Back",
-                onClick = onNavigateBack
+        item {
+            PremiumTopBar(
+                onBack = onNavigateBack,
+                action = {
+                    PremiumPillButton(
+                        text = "New",
+                        onClick = { viewModel.openAddGoalDialog() },
+                        modifier = Modifier.testTag("add_goal_fab")
+                    )
+                }
             )
+        }
+        item { PremiumTitle(title = "Financial Goals", subtitle = "Small steps, big things") }
 
-            Text(
-                text = "Financial Goals",
-                style = MaterialTheme.typography.headlineMedium,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-
-            IconButton(
-                onClick = { viewModel.openAddGoalDialog() },
+        item {
+            PremiumCard(
                 modifier = Modifier
-                    .size(40.dp)
-                    .clip(RoundedCornerShape(percent = 50))
-                    .background(EmeraldPrimary)
-                    .testTag("add_goal_fab")
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
+                    .premiumEntrance(0)
+                    .testTag("goals_overview_card"),
+                corner = 26.dp
             ) {
-                Icon(
-                    imageVector = Icons.Default.Add,
-                    contentDescription = "New Goal",
-                    tint = Color.White
-                )
-            }
-        }
-
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(bottom = 96.dp)
-        ) {
-            // Header Overview Card
-            item {
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 8.dp)
-                        .testTag("goals_overview_card"),
-                    shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surface
-                    ),
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(20.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "Total savings allocated",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(EmeraldPrimary.copy(alpha = 0.15f))
-                                    .padding(horizontal = 8.dp, vertical = 4.dp)
-                            ) {
-                                Text(
-                                    text = "${uiState.goals.count { it.isCompleted }} / ${uiState.goals.size} Reached",
-                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = EmeraldPrimary
-                                )
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(10.dp))
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.Bottom
-                        ) {
-                            Column {
-                                Text(
-                                    text = CurrencyFormatter.format(uiState.totalSaved, uiState.defaultCurrency),
-                                    style = MaterialTheme.typography.displayMedium.copy(
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 28.sp
-                                    ).asAmount(),
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Text(
-                                    text = "Target Total: ${CurrencyFormatter.format(uiState.totalTarget, uiState.defaultCurrency)}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-
-                            Column(horizontalAlignment = Alignment.End) {
-                                Text(
-                                    text = "${uiState.overallPercentage.toInt()}%",
-                                    style = MaterialTheme.typography.titleMedium.copy(
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 22.sp
-                                    ),
-                                    color = EmeraldPrimary
-                                )
-                                Text(
-                                    text = "Progress",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(14.dp))
-
-                        val animatedProgress by animateFloatAsState(
-                            targetValue = (uiState.overallPercentage / 100.0).toFloat().coerceIn(0f, 1f),
-                            label = "goals_total_progress"
-                        )
-
-                        LinearProgressIndicator(
-                            progress = { animatedProgress },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(8.dp)
-                                .clip(CircleShape),
-                            color = EmeraldPrimary,
-                            trackColor = MaterialTheme.colorScheme.surfaceVariant
-                        )
-                    }
-                }
-            }
-
-            // Section Title
-            item {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+                Column(modifier = Modifier.fillMaxWidth().padding(22.dp)) {
                     Text(
-                        text = "Your Goals (${uiState.goals.size})",
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                }
-            }
-
-            if (uiState.goals.isEmpty()) {
-                item {
-                    EmptyState(
-                        title = "No Goals Yet",
-                        subtitle = "Create savings targets for emergency funds, devices, travel, or education.",
-                        icon = Icons.Default.Savings
-                    )
-                }
-            } else {
-                items(
-                    items = uiState.goals,
-                    key = { "goal_${it.goal.id}" }
-                ) { item ->
-                    GoalItemCard(
-                        detail = item,
-                        currencySymbol = uiState.defaultCurrency,
-                        onAddMoney = { viewModel.openAddContributionDialog(item) },
-                        onViewDetail = { viewModel.openGoalDetail(item) },
-                        onEdit = { viewModel.openEditGoalDialog(item) },
-                        onDelete = { viewModel.promptDelete(item) }
-                    )
-                }
-            }
-        }
-    }
-
-    // Add / Edit Goal Dialog
-    if (uiState.showAddEditDialog) {
-        val availableIcons = listOf(
-            "LaptopMac" to Icons.Default.LaptopMac,
-            "Shield" to Icons.Default.Shield,
-            "Flight" to Icons.Default.Flight,
-            "Home" to Icons.Default.Home,
-            "DirectionsCar" to Icons.Default.DirectionsCar,
-            "School" to Icons.Default.School,
-            "CardGiftcard" to Icons.Default.CardGiftcard,
-            "Savings" to Icons.Default.Savings
-        )
-
-        AlertDialog(
-            onDismissRequest = { viewModel.dismissAddEditDialog() },
-            containerColor = MaterialTheme.colorScheme.surface,
-            title = {
-                Text(
-                    text = if (uiState.editingGoal != null) "Edit Goal" else "Create Savings Goal",
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-            },
-            text = {
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    OutlinedTextField(
-                        value = uiState.nameInput,
-                        onValueChange = { viewModel.onNameChanged(it) },
-                        label = { Text("Goal Title") },
-                        placeholder = { Text("e.g. New Laptop, Emergency Fund") },
-                        singleLine = true,
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                            focusedBorderColor = EmeraldPrimary,
-                            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
-                        ),
-                        modifier = Modifier.fillMaxWidth().testTag("goal_name_input")
-                    )
-
-                    OutlinedTextField(
-                        value = uiState.targetAmountInput,
-                        onValueChange = { viewModel.onTargetAmountChanged(it) },
-                        label = { Text("Target Amount (${uiState.defaultCurrency})") },
-                        placeholder = { Text("e.g. 50000") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        singleLine = true,
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                            focusedBorderColor = EmeraldPrimary,
-                            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
-                        ),
-                        modifier = Modifier.fillMaxWidth().testTag("goal_target_amount_input")
-                    )
-
-                    if (uiState.editingGoal == null) {
-                        OutlinedTextField(
-                            value = uiState.initialAmountInput,
-                            onValueChange = { viewModel.onInitialAmountChanged(it) },
-                            label = { Text("Initial Saved Amount (${uiState.defaultCurrency})") },
-                            placeholder = { Text("0.00 (Optional)") },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                            singleLine = true,
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                                focusedBorderColor = EmeraldPrimary,
-                                unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
-                            ),
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
-
-                    Text("Choose Icon", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface)
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        availableIcons.forEach { (name, icon) ->
-                            val isSelected = uiState.selectedIconName == name
-                            Box(
-                                modifier = Modifier
-                                    .size(42.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(if (isSelected) EmeraldPrimary else MaterialTheme.colorScheme.surfaceVariant)
-                                    .border(
-                                        BorderStroke(1.dp, if (isSelected) EmeraldPrimary else MaterialTheme.colorScheme.outlineVariant),
-                                        RoundedCornerShape(12.dp)
-                                    )
-                                    .clickable { viewModel.onIconSelected(name) },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = icon,
-                                    contentDescription = name,
-                                    tint = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-                        }
-                    }
-
-                    // Target Date Picker
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable {
-                                val cal = Calendar.getInstance().apply {
-                                    uiState.selectedTargetDate?.let { timeInMillis = it }
-                                }
-                                DatePickerDialog(
-                                    context,
-                                    { _, year, month, dayOfMonth ->
-                                        val newTarget = Calendar.getInstance().apply {
-                                            set(Calendar.YEAR, year)
-                                            set(Calendar.MONTH, month)
-                                            set(Calendar.DAY_OF_MONTH, dayOfMonth)
-                                        }.timeInMillis
-                                        viewModel.onTargetDateChanged(newTarget)
-                                    },
-                                    cal.get(Calendar.YEAR),
-                                    cal.get(Calendar.MONTH),
-                                    cal.get(Calendar.DAY_OF_MONTH)
-                                ).show()
-                            },
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(14.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(Icons.Default.CalendarToday, contentDescription = null, modifier = Modifier.size(16.dp), tint = EmeraldPrimary)
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = uiState.selectedTargetDate?.let { "Target: ${DateUtils.formatDate(it)}" } ?: "Select Target Date (Optional)",
-                                style = MaterialTheme.typography.bodyMedium
-                            )
-                        }
-                    }
-
-                    if (uiState.errorMessage != null) {
-                        Text(
-                            text = uiState.errorMessage ?: "",
-                            color = ExpenseRed,
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                    }
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = { viewModel.saveGoal() },
-                    colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary, contentColor = Color.White),
-                    modifier = Modifier.testTag("save_goal_button")
-                ) {
-                    Text("Save Goal", fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { viewModel.dismissAddEditDialog() }) {
-                    Text("Cancel", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-        )
-    }
-
-    // Add Contribution / Money Dialog
-    if (uiState.showContributionDialog && uiState.contributionGoal != null) {
-        val goalDetail = uiState.contributionGoal!!
-        AlertDialog(
-            onDismissRequest = { viewModel.dismissContributionDialog() },
-            containerColor = MaterialTheme.colorScheme.surface,
-            title = {
-                Text(
-                    text = "Add Money to ${goalDetail.goal.name}",
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-            },
-            text = {
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    OutlinedTextField(
-                        value = uiState.contributionAmountInput,
-                        onValueChange = { viewModel.onContributionAmountChanged(it) },
-                        label = { Text("Contribution Amount (${uiState.defaultCurrency})") },
-                        placeholder = { Text("e.g. 5000") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        singleLine = true,
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                            focusedBorderColor = EmeraldPrimary,
-                            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
-                        ),
-                        modifier = Modifier.fillMaxWidth().testTag("contribution_amount_input")
-                    )
-
-                    OutlinedTextField(
-                        value = uiState.contributionNoteInput,
-                        onValueChange = { viewModel.onContributionNoteChanged(it) },
-                        label = { Text("Note / Source") },
-                        placeholder = { Text("e.g. Salary savings, Bonus, Cash") },
-                        singleLine = true,
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                            focusedBorderColor = EmeraldPrimary,
-                            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
-                        ),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-
-                    if (uiState.accounts.isNotEmpty()) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.clickable { viewModel.onWithdrawToggle(!uiState.withdrawFromAccount) }
-                        ) {
-                            Checkbox(
-                                checked = uiState.withdrawFromAccount,
-                                onCheckedChange = { viewModel.onWithdrawToggle(it) },
-                                colors = CheckboxDefaults.colors(checkedColor = EmeraldPrimary)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = "Deduct from Account Balance",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-
-                        if (uiState.withdrawFromAccount) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                uiState.accounts.forEach { acc ->
-                                    val isSelected = uiState.selectedContributionAccountId == acc.id
-                                    FilterChip(
-                                        selected = isSelected,
-                                        onClick = { viewModel.onContributionAccountChanged(acc.id) },
-                                        label = { Text(acc.name, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium) },
-                                        colors = FilterChipDefaults.filterChipColors(
-                                            selectedContainerColor = EmeraldPrimary,
-                                            selectedLabelColor = Color.White,
-                                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                                            labelColor = MaterialTheme.colorScheme.onSurfaceVariant
-                                        ),
-                                        border = BorderStroke(1.dp, if (isSelected) EmeraldPrimary else MaterialTheme.colorScheme.outlineVariant),
-                                        shape = RoundedCornerShape(10.dp)
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    if (uiState.errorMessage != null) {
-                        Text(
-                            text = uiState.errorMessage ?: "",
-                            color = ExpenseRed,
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                    }
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = { viewModel.saveContribution() },
-                    colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary, contentColor = Color.White),
-                    modifier = Modifier.testTag("save_contribution_button")
-                ) {
-                    Text("Add Funds", fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { viewModel.dismissContributionDialog() }) {
-                    Text("Cancel", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-        )
-    }
-
-    // Goal Detail / History Dialog
-    if (uiState.showDetailDialog && uiState.detailGoal != null) {
-        val detail = uiState.detailGoal!!
-        AlertDialog(
-            onDismissRequest = { viewModel.dismissGoalDetail() },
-            containerColor = MaterialTheme.colorScheme.surface,
-            title = {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = detail.goal.name,
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    IconButton(onClick = { viewModel.dismissGoalDetail() }) {
-                        Icon(Icons.Default.Close, contentDescription = "Close", tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-            },
-            text = {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Text(
-                        text = "Savings contributions history",
+                        text = "Total savings allocated",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = CurrencyFormatter.format(uiState.totalSaved, uiState.defaultCurrency),
+                        style = MaterialTheme.typography.displaySmall.asAmount(),
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    StatusChip(
+                        text = "${uiState.goals.count { it.isCompleted }} / ${uiState.goals.size} Reached",
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
+        }
 
-                    if (detail.contributions.isEmpty()) {
+        item { Spacer(Modifier.height(18.dp)) }
+
+        if (uiState.goals.isEmpty()) {
+            item {
+                EmptyState(
+                    title = "No Goals Yet",
+                    subtitle = "Create savings targets for emergency funds, devices, travel, or education.",
+                    icon = Icons.Default.Savings
+                )
+            }
+        } else {
+            items(items = uiState.goals, key = { it.goal.id }) { detail ->
+                GoalCard(
+                    detail = detail,
+                    currency = uiState.defaultCurrency,
+                    onAddMoney = { viewModel.openAddContributionDialog(detail) },
+                    onViewDetail = { viewModel.openGoalDetail(detail) },
+                    onEdit = { viewModel.openEditGoalDialog(detail) },
+                    onDelete = { viewModel.promptDelete(detail) },
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)
+                )
+            }
+        }
+    }
+
+    // ---- New / edit goal ------------------------------------------------------------------
+    if (uiState.showAddEditDialog) {
+        PremiumSheet(onDismiss = { viewModel.dismissAddEditDialog() }) {
+            SheetHeader(
+                title = if (uiState.editingGoal != null) "Edit Goal" else "New Goal",
+                subtitle = "Give your savings a name, a target and a date."
+            )
+            PremiumField(
+                label = "Goal Title",
+                value = uiState.nameInput,
+                onValueChange = { viewModel.onNameChanged(it) },
+                placeholder = "e.g. Emergency fund",
+                modifier = Modifier.testTag("goal_name_input")
+            )
+            Spacer(Modifier.height(12.dp))
+            PremiumField(
+                label = "Target Amount (${uiState.defaultCurrency})",
+                value = uiState.targetAmountInput,
+                onValueChange = { viewModel.onTargetAmountChanged(it) },
+                placeholder = "e.g. 100000",
+                keyboardType = KeyboardType.Decimal,
+                prefix = uiState.defaultCurrency,
+                large = true,
+                modifier = Modifier.testTag("goal_target_amount_input")
+            )
+            if (uiState.editingGoal == null) {
+                Spacer(Modifier.height(12.dp))
+                PremiumField(
+                    label = "Initial Saved Amount (${uiState.defaultCurrency})",
+                    value = uiState.initialAmountInput,
+                    onValueChange = { viewModel.onInitialAmountChanged(it) },
+                    placeholder = "0.00 (Optional)",
+                    keyboardType = KeyboardType.Decimal
+                )
+            }
+            Text(
+                text = "Choose Icon",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 4.dp, top = 16.dp, bottom = 8.dp)
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                GoalIcons.forEach { (name, icon) ->
+                    val selected = uiState.selectedIconName == name
+                    val shape = RoundedCornerShape(14.dp)
+                    Box(
+                        modifier = Modifier
+                            .size(46.dp)
+                            .clip(shape)
+                            .background(if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f) else MaterialTheme.colorScheme.background)
+                            .border(1.5.dp, if (selected) MaterialTheme.colorScheme.primary else androidx.compose.ui.graphics.Color.Transparent, shape)
+                            .pressable(pressedScale = 0.94f, onClick = { viewModel.onIconSelected(name) }),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = name,
+                            tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(MaterialTheme.colorScheme.background)
+                    .pressable(pressedScale = 0.99f, onClick = {
+                        val cal = Calendar.getInstance().apply { uiState.selectedTargetDate?.let { timeInMillis = it } }
+                        DatePickerDialog(
+                            context,
+                            { _, year, month, dayOfMonth ->
+                                val newTarget = Calendar.getInstance().apply {
+                                    set(Calendar.YEAR, year)
+                                    set(Calendar.MONTH, month)
+                                    set(Calendar.DAY_OF_MONTH, dayOfMonth)
+                                }.timeInMillis
+                                viewModel.onTargetDateChanged(newTarget)
+                            },
+                            cal.get(Calendar.YEAR),
+                            cal.get(Calendar.MONTH),
+                            cal.get(Calendar.DAY_OF_MONTH)
+                        ).show()
+                    })
+                    .padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(Icons.Default.CalendarToday, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    text = uiState.selectedTargetDate?.let { "Target: ${DateUtils.formatDate(it)}" } ?: "Select Target Date (Optional)",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
+            if (uiState.errorMessage != null) {
+                Text(
+                    text = uiState.errorMessage ?: "",
+                    color = ExpenseRed,
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(start = 4.dp, top = 8.dp)
+                )
+            }
+            Spacer(Modifier.height(18.dp))
+            PremiumButton(
+                text = "Save Goal",
+                onClick = { viewModel.saveGoal() },
+                modifier = Modifier.testTag("save_goal_button")
+            )
+            PremiumButton(text = "Cancel", onClick = { viewModel.dismissAddEditDialog() }, style = PremiumButtonStyle.Plain)
+        }
+    }
+
+    // ---- Add funds --------------------------------------------------------------------------
+    val contributionGoal = uiState.contributionGoal
+    if (uiState.showContributionDialog && contributionGoal != null) {
+        PremiumSheet(onDismiss = { viewModel.dismissContributionDialog() }) {
+            SheetHeader(
+                title = "Add Funds",
+                subtitle = "${contributionGoal.goal.name} · ${CurrencyFormatter.format(contributionGoal.goal.currentAmount, uiState.defaultCurrency)} of ${CurrencyFormatter.format(contributionGoal.goal.targetAmount, uiState.defaultCurrency)}"
+            )
+            PremiumField(
+                label = "Contribution Amount (${uiState.defaultCurrency})",
+                value = uiState.contributionAmountInput,
+                onValueChange = { viewModel.onContributionAmountChanged(it) },
+                placeholder = "e.g. 5000",
+                keyboardType = KeyboardType.Decimal,
+                prefix = uiState.defaultCurrency,
+                large = true,
+                isError = uiState.errorMessage != null,
+                modifier = Modifier.testTag("contribution_amount_input")
+            )
+            Spacer(Modifier.height(12.dp))
+            PremiumField(
+                label = "Note / Source",
+                value = uiState.contributionNoteInput,
+                onValueChange = { viewModel.onContributionNoteChanged(it) },
+                placeholder = "e.g. Salary savings, Bonus, Cash"
+            )
+            if (uiState.accounts.isNotEmpty()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 16.dp, start = 4.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "No recorded contributions yet.",
-                            style = MaterialTheme.typography.bodyMedium,
+                            "Deduct from Account Balance",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            "Take this amount out of an account",
+                            style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                    } else {
-                        detail.contributions.forEach { contrib ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(MaterialTheme.colorScheme.surfaceVariant)
-                                    .padding(12.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = contrib.note.ifBlank { "Contribution" },
-                                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                    Text(
-                                        text = DateUtils.formatDate(contrib.date),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-
-                                Text(
-                                    text = "+${CurrencyFormatter.format(contrib.amount, detail.goal.currency)}",
-                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold).asAmount(),
-                                    color = EmeraldPrimary
-                                )
-                            }
+                    }
+                    PremiumSwitch(
+                        checked = uiState.withdrawFromAccount,
+                        onCheckedChange = { viewModel.onWithdrawToggle(it) }
+                    )
+                }
+                if (uiState.withdrawFromAccount) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        uiState.accounts.forEach { acc ->
+                            SelectChip(
+                                text = acc.name,
+                                selected = uiState.selectedContributionAccountId == acc.id,
+                                onClick = { viewModel.onContributionAccountChanged(acc.id) }
+                            )
                         }
                     }
                 }
-            },
-            confirmButton = {
-                TextButton(onClick = { viewModel.dismissGoalDetail() }) {
-                    Text("Close", color = EmeraldPrimary)
-                }
             }
-        )
+            if (uiState.errorMessage != null) {
+                Text(
+                    text = uiState.errorMessage ?: "",
+                    color = ExpenseRed,
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(start = 4.dp, top = 8.dp)
+                )
+            }
+            Spacer(Modifier.height(18.dp))
+            PremiumButton(
+                text = "Add Funds",
+                onClick = { viewModel.saveContribution() },
+                modifier = Modifier.testTag("save_contribution_button")
+            )
+            PremiumButton(text = "Cancel", onClick = { viewModel.dismissContributionDialog() }, style = PremiumButtonStyle.Plain)
+        }
     }
 
-    // Confirm Delete Dialog
-    if (uiState.goalToDelete != null) {
-        ConfirmDeleteDialog(
+    // ---- History & logs --------------------------------------------------------------------
+    val detailGoal = uiState.detailGoal
+    if (uiState.showDetailDialog && detailGoal != null) {
+        PremiumSheet(onDismiss = { viewModel.dismissGoalDetail() }) {
+            SheetHeader(title = "Savings contributions history", subtitle = detailGoal.goal.name)
+            if (detailGoal.contributions.isEmpty()) {
+                Text(
+                    text = "No recorded contributions yet.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 28.dp)
+                )
+            } else {
+                detailGoal.contributions.forEach { contribution ->
+                    ContributionRow(
+                        contribution = contribution,
+                        currency = detailGoal.goal.currency,
+                        onDelete = { viewModel.deleteContribution(contribution) }
+                    )
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            PremiumButton(text = "Close", onClick = { viewModel.dismissGoalDetail() }, style = PremiumButtonStyle.Tinted)
+        }
+    }
+
+    // ---- Delete confirmation ---------------------------------------------------------------
+    uiState.goalToDelete?.let { detail ->
+        PremiumConfirmSheet(
             title = "Delete Goal",
-            message = "Are you sure you want to delete ${uiState.goalToDelete?.goal?.name}?",
+            message = "Are you sure you want to delete ${detail.goal.name}?",
+            confirmText = "Delete",
+            icon = Icons.Default.Delete,
             onConfirm = { viewModel.confirmDelete() },
             onDismiss = { viewModel.dismissDelete() }
         )
@@ -681,9 +431,51 @@ fun GoalsScreen(
 }
 
 @Composable
-fun GoalItemCard(
+private fun ContributionRow(contribution: GoalContribution, currency: String, onDelete: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier.size(10.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary)
+        )
+        Spacer(Modifier.width(14.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = contribution.note.ifBlank { "Contribution" },
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = DateUtils.formatDate(contribution.date),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Text(
+            text = "+${CurrencyFormatter.format(contribution.amount, currency)}",
+            style = MaterialTheme.typography.titleMedium.asAmount(),
+            color = IncomeGreen
+        )
+        Box(
+            modifier = Modifier.size(36.dp).pressable(pressedScale = 0.9f, onClick = onDelete),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                Icons.Default.Delete,
+                contentDescription = "Delete contribution",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp)
+            )
+        }
+    }
+}
+
+/** One goal: ring with its icon, name, amounts and date, then "Add funds" or a Reached badge. */
+@Composable
+private fun GoalCard(
     detail: GoalDetail,
-    currencySymbol: String,
+    currency: String,
     onAddMoney: () -> Unit,
     onViewDetail: () -> Unit,
     onEdit: () -> Unit,
@@ -691,179 +483,72 @@ fun GoalItemCard(
     modifier: Modifier = Modifier
 ) {
     val goal = detail.goal
-    var menuExpanded by remember { mutableStateOf(false) }
-
-    val goalIcon: ImageVector = when (goal.iconName) {
-        "LaptopMac" -> Icons.Default.LaptopMac
-        "Shield" -> Icons.Default.Shield
-        "Flight" -> Icons.Default.Flight
-        "Home" -> Icons.Default.Home
-        "DirectionsCar" -> Icons.Default.DirectionsCar
-        "School" -> Icons.Default.School
-        "CardGiftcard" -> Icons.Default.CardGiftcard
-        else -> Icons.Default.Savings
-    }
-
-    Card(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 6.dp)
-            .testTag("goal_item_${goal.id}"),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface
-        ),
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(EmeraldPrimary.copy(alpha = 0.15f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = goalIcon,
-                        contentDescription = goal.name,
-                        tint = EmeraldPrimary,
-                        modifier = Modifier.size(22.dp)
-                    )
+    val done = detail.isCompleted
+    val tint = if (done) IncomeGreen else MaterialTheme.colorScheme.primary
+    val track = MaterialTheme.colorScheme.surfaceVariant
+    val progress by animateFloatAsState(
+        targetValue = (detail.percentage / 100.0).coerceIn(0.0, 1.0).toFloat(),
+        label = "goalProgress"
+    )
+    PremiumCard(modifier = modifier.fillMaxWidth().testTag("goal_item_${goal.id}"), corner = 22.dp) {
+        Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(modifier = Modifier.size(64.dp), contentAlignment = Alignment.Center) {
+                Canvas(Modifier.fillMaxSize()) {
+                    val stroke = 7.dp.toPx()
+                    val diameter = size.minDimension - stroke
+                    val topLeft = Offset(stroke / 2f, stroke / 2f)
+                    val arc = Size(diameter, diameter)
+                    drawArc(track, 0f, 360f, false, topLeft, arc, style = Stroke(stroke))
+                    drawArc(tint, -90f, 360f * progress, false, topLeft, arc, style = Stroke(stroke, cap = StrokeCap.Round))
                 }
-
-                Spacer(modifier = Modifier.width(12.dp))
-
-                Column(modifier = Modifier.weight(1f)) {
+                Icon(
+                    imageVector = goalIcon(goal.iconName),
+                    contentDescription = null,
+                    tint = tint,
+                    modifier = Modifier.size(24.dp)
+                )
+            }
+            Spacer(Modifier.width(16.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = goal.name,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1
+                )
+                Text(
+                    text = "${CurrencyFormatter.format(goal.currentAmount, currency)} of ${CurrencyFormatter.format(goal.targetAmount, currency)}" +
+                        " · ${detail.percentage.toInt()}%",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1
+                )
+                Text(
+                    text = if (goal.targetDate != null) "Target: ${DateUtils.formatDate(goal.targetDate)}" else "Ongoing savings",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1
+                )
+                Spacer(Modifier.height(10.dp))
+                if (done) {
+                    StatusChip(text = "Reached", color = IncomeGreen, icon = Icons.Default.CheckCircle)
+                } else {
                     Text(
-                        text = goal.name,
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = if (goal.targetDate != null) "Target: ${DateUtils.formatDate(goal.targetDate)}" else "Ongoing savings",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-
-                if (detail.isCompleted) {
-                    Box(
+                        text = "Add funds",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(EmeraldPrimary.copy(alpha = 0.15f))
-                            .padding(horizontal = 8.dp, vertical = 4.dp)
-                    ) {
-                        Text(
-                            text = "Reached",
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                            color = EmeraldPrimary
-                        )
-                    }
-                }
-
-                Box {
-                    IconButton(onClick = { menuExpanded = true }) {
-                        Icon(
-                            Icons.Default.MoreVert,
-                            contentDescription = "Options",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    DropdownMenu(
-                        expanded = menuExpanded,
-                        onDismissRequest = { menuExpanded = false },
-                        modifier = Modifier.background(MaterialTheme.colorScheme.surface)
-                    ) {
-                        DropdownMenuItem(
-                            text = { Text("History & Logs", color = MaterialTheme.colorScheme.onSurface) },
-                            onClick = {
-                                menuExpanded = false
-                                onViewDetail()
-                            },
-                            leadingIcon = { Icon(Icons.Default.Savings, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Edit", color = MaterialTheme.colorScheme.onSurface) },
-                            onClick = {
-                                menuExpanded = false
-                                onEdit()
-                            },
-                            leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Delete", color = ExpenseRed) },
-                            onClick = {
-                                menuExpanded = false
-                                onDelete()
-                            },
-                            leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null, tint = ExpenseRed) }
-                        )
-                    }
+                            .clip(RoundedCornerShape(percent = 50))
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f))
+                            .pressable(pressedScale = 0.96f, onClick = onAddMoney)
+                            .padding(horizontal = 14.dp, vertical = 7.dp)
+                    )
                 }
             }
-
-            Spacer(modifier = Modifier.height(14.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "${CurrencyFormatter.format(goal.currentAmount, currencySymbol)} of ${CurrencyFormatter.format(goal.targetAmount, currencySymbol)}",
-                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium).asAmount(),
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-
-                Text(
-                    text = "${detail.percentage.toInt()}%",
-                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
-                    color = EmeraldPrimary
-                )
-            }
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            val animatedProgress by animateFloatAsState(
-                targetValue = (detail.percentage / 100.0).toFloat().coerceIn(0f, 1f),
-                label = "goal_item_progress"
-            )
-
-            LinearProgressIndicator(
-                progress = { animatedProgress },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(6.dp)
-                    .clip(CircleShape),
-                color = EmeraldPrimary,
-                trackColor = MaterialTheme.colorScheme.surfaceVariant
-            )
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            // Quick Add Money Button
-            Button(
-                onClick = onAddMoney,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                    contentColor = MaterialTheme.colorScheme.onSurface
-                ),
-                shape = RoundedCornerShape(10.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(38.dp)
-            ) {
-                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp), tint = EmeraldPrimary)
-                Spacer(modifier = Modifier.width(6.dp))
-                Text("+ Add Money", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold))
+            PremiumOverflowMenu(contentDescription = "Options for ${goal.name}") { dismiss ->
+                PremiumMenuItem("History & Logs", Icons.Default.History, onClick = { dismiss(); onViewDetail() })
+                PremiumMenuItem("Edit", Icons.Default.Edit, onClick = { dismiss(); onEdit() })
+                PremiumMenuItem("Delete", Icons.Default.Delete, danger = true, onClick = { dismiss(); onDelete() })
             }
         }
     }

@@ -99,7 +99,8 @@ class UpdateViewModel(app: Application) : AndroidViewModel(app) {
             AppUpdateManager.openInstallPermissionSettings(app)
             return false
         }
-        AppUpdateManager.install(app, file)
+        val problem = AppUpdateManager.install(app, file)
+        if (problem != null) _state.value = _state.value.copy(message = problem)
         return true
     }
 }

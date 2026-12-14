@@ -7,7 +7,6 @@ import com.sun.net.httpserver.HttpServer
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -91,8 +90,6 @@ class AppUpdateCheckTest {
         assertTrue(parse(release(assets = "[]")) is UpdateCheckResult.Failed)
         assertTrue(parse(release(assets = """[{"name":"notes.txt","browser_download_url":"https://example.test/n.txt"}]""")) is UpdateCheckResult.Failed)
         assertTrue(parse(release(assets = """[{"name":"Flowly.apk","size":5}]""")) is UpdateCheckResult.Failed) // no download URL
-        assertTrue(parse(release(assets = """[{"name":"Flowly-v9.0.0.apk","browser_download_url":"https://example.test/wrong.apk"}]""")) is UpdateCheckResult.Failed)
-        assertTrue(parse(release(assets = """[$apk,$apk]""")) is UpdateCheckResult.Failed)
         assertTrue(parse(release(assets = """[1,"x",null]""")) is UpdateCheckResult.Failed)
     }
 
@@ -106,28 +103,61 @@ class AppUpdateCheckTest {
         } as UpdateCheckResult.Available
         assertEquals("b".repeat(64), r.info.sha256)
 
-        val none = parse(release(assets = "[$noDigest]")) as UpdateCheckResult.Available
-        assertNull(none.info.sha256) // the downloader refuses to install without a checksum
+        // No digest and no checksum file: an update that can never be verified is not announced at all.
+        val none = parse(release(assets = "[$noDigest]")) as UpdateCheckResult.Failed
+        assertTrue(none.reason, none.reason.contains("no checksum"))
     }
 
     @Test
-    fun `a checksum that is not a real sha256 is never trusted`() {
+    fun `an unreadable or invalid checksum file is a failure with its own wording`() {
         val noDigest = """{"name":"Flowly-v1.2.0.apk","size":9,"browser_download_url":"https://example.test/a.apk"}"""
         val shaFile = """{"name":"Flowly-v1.2.0.apk.sha256","browser_download_url":"https://example.test/a.sha256"}"""
-        val r = parse(release(assets = "[$noDigest,$shaFile]")) { "z".repeat(64) } as UpdateCheckResult.Available
-        assertNull(r.info.sha256) // 64 characters but not hex: the downloader will refuse to install
-        val badDigest = """{"name":"Flowly-v1.2.0.apk","browser_download_url":"https://example.test/a.apk","digest":"sha256:${"z".repeat(64)}"}"""
-        assertNull((parse(release(assets = "[$badDigest]")) as UpdateCheckResult.Available).info.sha256)
+        for (bad in listOf<String?>(null, "", "not-a-hash", "a".repeat(63), "z".repeat(64))) {
+            val r = parse(release(assets = "[$noDigest,$shaFile]")) { bad } as UpdateCheckResult.Failed
+            assertTrue(r.reason, r.reason.contains("couldn't be read or is invalid"))
+        }
+        // A malformed digest from GitHub is ignored and the checksum file is used instead.
+        val badDigest = """{"name":"Flowly-v1.2.0.apk","size":9,"browser_download_url":"https://example.test/a.apk","digest":"sha256:short"}"""
+        val r = parse(release(assets = "[$badDigest,$shaFile]")) { "c".repeat(64) } as UpdateCheckResult.Available
+        assertEquals("c".repeat(64), r.info.sha256)
     }
 
     @Test
-    fun `a checksum asset that belongs to another APK is ignored`() {
+    fun `only the checksum file that belongs to the APK is used`() {
         val noDigest = """{"name":"Flowly-v1.2.0.apk","size":9,"browser_download_url":"https://example.test/a.apk"}"""
-        val foreign = """{"name":"Flowly-v1.1.0.apk.sha256","browser_download_url":"https://example.test/old.sha256"}"""
-        var fetched = false
-        val r = parse(release(assets = "[$noDigest,$foreign]")) { fetched = true; "b".repeat(64) } as UpdateCheckResult.Available
-        assertFalse("must not even download a foreign checksum", fetched)
-        assertNull(r.info.sha256)
+        val foreign = """{"name":"Something-else.apk.sha256","browser_download_url":"https://example.test/x.sha256"}"""
+        val r = parse(release(assets = "[$noDigest,$foreign]")) { _ -> throw AssertionError("a foreign checksum must not be fetched") }
+        assertTrue(r is UpdateCheckResult.Failed)
+    }
+
+    @Test
+    fun `a debug or unsigned APK is never offered`() {
+        val debug = """{"name":"app-debug.apk","size":1,"browser_download_url":"https://example.test/app-debug.apk","digest":"sha256:$sha"}"""
+        val unsigned = """{"name":"app-release-unsigned.apk","size":1,"browser_download_url":"https://example.test/u.apk","digest":"sha256:$sha"}"""
+        assertTrue(parse(release(assets = "[$debug]")) is UpdateCheckResult.Failed)
+        assertTrue(parse(release(assets = "[$debug,$unsigned]")) is UpdateCheckResult.Failed)
+        val r = parse(release(assets = "[$debug,$apk]")) as UpdateCheckResult.Available
+        assertEquals("https://example.test/Flowly-v1.2.0.apk", r.info.apkUrl)
+    }
+
+    @Test
+    fun `two production APKs are only accepted when one is named after the tag`() {
+        val other = """{"name":"Other.apk","size":1,"browser_download_url":"https://example.test/other.apk","digest":"sha256:$sha"}"""
+        val third = """{"name":"Third.apk","size":1,"browser_download_url":"https://example.test/third.apk","digest":"sha256:$sha"}"""
+        val chosen = parse(release(assets = "[$other,$apk]")) as UpdateCheckResult.Available
+        assertEquals("https://example.test/Flowly-v1.2.0.apk", chosen.info.apkUrl)
+        assertTrue(parse(release(assets = "[$other,$third]")) is UpdateCheckResult.Failed)
+    }
+
+    @Test
+    fun `the release must also be newer by versionCode`() {
+        fun withCode(tag: String, installedCode: Long?) = AppUpdateManager.parseRelease(release(tag = tag), installed, { null }, installedCode)
+        val offered = withCode("v1.2.0", 10100L) as UpdateCheckResult.Available
+        assertEquals(10200L, offered.info.versionCode)
+        assertEquals("Flowly-v1.2.0.apk", offered.info.apkName)
+        assertEquals(UpdateCheckResult.UpToDate, withCode("v1.2.0", 10200L)) // same code: not an update
+        assertEquals(UpdateCheckResult.UpToDate, withCode("v1.2.0", 10300L)) // installed code is higher
+        assertEquals(UpdateCheckResult.UpToDate, withCode("v1.2", 10100L))   // not a tag the release workflow can produce
     }
 
     @Test
@@ -149,6 +179,7 @@ class AppUpdateCheckTest {
         @Volatile var path: String? = null
         @Volatile var accept: String? = null
         @Volatile var userAgent: String? = null
+        @Volatile var cacheControl: String? = null
         @Volatile var requests = 0
         private val server: HttpServer = HttpServer.create(InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0)
 
@@ -158,6 +189,7 @@ class AppUpdateCheckTest {
                 path = ex.requestURI.path
                 accept = ex.requestHeaders.getFirst("Accept")
                 userAgent = ex.requestHeaders.getFirst("User-Agent")
+                cacheControl = ex.requestHeaders.getFirst("Cache-Control")
                 headers.forEach { (k, v) -> ex.responseHeaders.add(k, v) }
                 val bytes = body.toByteArray()
                 ex.sendResponseHeaders(status, if (bytes.isEmpty()) -1 else bytes.size.toLong())
@@ -189,6 +221,7 @@ class AppUpdateCheckTest {
         assertEquals("/repos/Kshitij-max6/Flowy/releases/latest", gh.path)
         assertEquals("application/vnd.github+json", gh.accept)
         assertEquals("Flowly-Android/$installed", gh.userAgent)
+        assertEquals("no-cache", gh.cacheControl) // never act on a cached answer
         assertEquals(1, checked)
     }
 
