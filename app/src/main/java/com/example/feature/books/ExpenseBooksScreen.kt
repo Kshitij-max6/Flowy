@@ -425,7 +425,7 @@ private fun BookCard(
 
 /** New / edit book as a bottom sheet: name, description, budget, icon grid, colour swatches, default switch. */
 @Composable
-private fun BookFormSheet(
+fun BookFormSheet(
     book: ExpenseBook?,
     currency: String,
     onDismiss: () -> Unit,

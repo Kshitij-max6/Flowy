@@ -514,7 +514,7 @@ fun ExpenseBookDetailScreen(
 
     // Edit Dialog
     if (showEditDialog && book != null) {
-        AddEditExpenseBookDialog(
+        BookFormSheet(
             book = book,
             currency = currency,
             onDismiss = { showEditDialog = false },
