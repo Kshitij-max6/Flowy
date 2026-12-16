@@ -16,13 +16,19 @@ Build it in Android Studio or GitHub Actions and fix anything the compiler repor
 | 2 | Appearance, Customize Home (drag to reorder) | `feature/settings/AppearanceScreen.kt`, `feature/home/HomeCustomizeScreen.kt`, `HomeCustomizeViewModel.kt` |
 | 3a | Accounts, Budgets & Limits, Financial Goals (plus shared forms, menu, confirm sheet, chips) | `feature/accounts/AccountsScreen.kt`, `feature/budgets/BudgetScreen.kt`, `feature/goals/GoalsScreen.kt`, `core/ui/PremiumComponents.kt` |
 | 3b | Subscriptions & Bills, Financial Calendar, Expense Books (list layout), Split with Friends | `feature/recurring/RecurringScreen.kt`, `feature/calendar/CalendarScreen.kt`, `feature/books/ExpenseBooksScreen.kt`, `feature/split/SplitScreen.kt` |
+| 4 | Analyse: Smart Insights + full-screen story, Net Worth, Cash Flow (smooth area chart), Global Search | `feature/insights/*`, `feature/networth/NetWorthScreen.kt`, `feature/cashflow/CashFlowForecastScreen.kt`, `feature/search/SearchScreen.kt`, `core/ui/PremiumCharts.kt` |
+| 5 | Debt and Data: Credit Cards (card visuals), Loans, Loan detail, Backup & Restore, Export (side-by-side tiles) | `feature/creditcards/CreditCardsScreen.kt`, `feature/loans/LoansScreen.kt`, `feature/loans/LoanDetailScreen.kt`, `feature/backup/BackupRestoreScreen.kt`, `feature/export/ExportScreen.kt`, `core/ui/PremiumDebt.kt` |
+| 6 | Privacy and About: lock screen, App updates sheet, Recovery (calm focus) | `feature/security/AppLockScreen.kt`, `feature/update/UpdateUi.kt`, `feature/update/RecoveryScreen.kt` |
 
-## Still to do (designs are locked)
-4. Analyse: Smart Insights + full-screen story, Net Worth, Cash Flow (smooth area), Global Search
-5. Debt and Data: Credit Cards (card visuals), Loans, Loan detail, Backup & Restore, Export (side-by-side tiles)
-6. Privacy and About: lock screen, App updates sheet, Recovery (calm focus)
+## Still to do
+Nothing from the original stage list. All six stages are now written; the whole redesign still needs a full build and a device check.
 
 ## Notes
+* Stage 4 was built without the locked design files (they were not in the project); it follows the stage 1-3 look and the brief in this list. If a locked design differs, say which screen and it will be adjusted.
+* Stage 4 behaviour changes: the story banner only shows when this month has at least one transaction; Global Search focuses the field on arrival; Net Worth and Cash Flow now navigate to Accounts / Cards / Loans / Recurring (those callbacks existed but were not wired); the story and share text follow Hide Amounts.
+* Stage 5 behaviour changes: Loan progress bars and "% repaid" now read `Loan.progressPercentage` as the 0..1 fraction it is (they were dividing by 100 / not multiplying, so always looked empty). Backup screen no longer says backups are "encrypted": they are plain JSON, and it now says so. Add/edit/pay dialogs became bottom sheets; delete confirms are confirm sheets. `PremiumField` has a new optional `containerModifier` (used to put two fields side by side).
+* Stage 6: no behaviour changes. The update pop-up and Recovery confirm are now bottom sheets (a required update still cannot be dismissed); the lock screen keeps its auto-prompt and its no-device-lock fallback. Recovery uses only components that do not touch the database.
+* `PremiumAreaChart` (core/ui/PremiumCharts.kt): monotone-spline area chart with touch and horizontal-drag readout, shared by Net Worth and Cash Flow. Reduced motion draws it instantly.
 * The Home layout screen no longer has up/down arrows (drag handles replace them); each row also offers
   "Move up" / "Move down" to screen readers. The tags `move_up_*` / `move_down_*` no longer exist.
 * Expense Books: only the list screen was redesigned; the book detail screen is unchanged (no design was agreed for it).

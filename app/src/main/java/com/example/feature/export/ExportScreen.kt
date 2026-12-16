@@ -1,13 +1,10 @@
 package com.example.feature.export
 
 import androidx.activity.compose.rememberLauncherForActivityResult
-import com.example.ui.theme.asAmount
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,68 +14,67 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.TableChart
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.core.ui.FlowlyCard
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.core.ui.AccentTile
+import com.example.core.ui.PremiumButton
+import com.example.core.ui.PremiumButtonStyle
+import com.example.core.ui.PremiumCard
+import com.example.core.ui.PremiumGroup
+import com.example.core.ui.PremiumRow
+import com.example.core.ui.PremiumSectionLabel
+import com.example.core.ui.PremiumTitle
+import com.example.core.ui.PremiumTopBar
+import com.example.core.ui.SelectChip
+import com.example.core.ui.premiumEntrance
 import com.example.core.util.CurrencyFormatter
 import com.example.domain.model.ExportDateRange
 import com.example.domain.model.ExportFormat
 import com.example.domain.model.TransactionType
-import com.example.ui.theme.EmeraldPrimary
 import com.example.ui.theme.ExpenseRed
 import com.example.ui.theme.IncomeGreen
+import com.example.ui.theme.financialAmountStyle
+import com.example.ui.theme.pressable
 
-@OptIn(ExperimentalMaterial3Api::class)
+// =============================================================================
+// EXPORT (premium redesign)
+//   * three format tiles side by side, a period and filters card, a live preview of exactly what
+//     will be exported, then Export & Share, Save to device and CSV import
+// The filters, the preview query and the export itself are unchanged.
+// =============================================================================
+
 @Composable
 fun ExportScreen(
     viewModel: ExportViewModel,
@@ -86,104 +82,66 @@ fun ExportScreen(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    val filterState by viewModel.filterState.collectAsState()
-    val previewSummary by viewModel.previewSummary.collectAsState()
-    val isExporting by viewModel.isExporting.collectAsState()
-    val statusMessage by viewModel.exportStatusMessage.collectAsState()
-    val accounts by viewModel.accounts.collectAsState()
-    val categories by viewModel.categories.collectAsState()
-    val settings by viewModel.userSettings.collectAsState()
-
+    val filterState by viewModel.filterState.collectAsStateWithLifecycle()
+    val previewSummary by viewModel.previewSummary.collectAsStateWithLifecycle()
+    val isExporting by viewModel.isExporting.collectAsStateWithLifecycle()
+    val statusMessage by viewModel.exportStatusMessage.collectAsStateWithLifecycle()
+    val accounts by viewModel.accounts.collectAsStateWithLifecycle()
+    val settings by viewModel.userSettings.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
 
     val csvPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
-    ) { uri ->
-        uri?.let { viewModel.importCsvFile(context, it) }
-    }
+    ) { uri -> uri?.let { viewModel.importCsvFile(context, it) } }
 
     LaunchedEffect(statusMessage) {
         statusMessage?.let { msg ->
-            snackbarHostState.showSnackbar(
-                message = msg,
-                duration = SnackbarDuration.Short
-            )
+            snackbarHostState.showSnackbar(message = msg, duration = SnackbarDuration.Short)
             viewModel.clearStatusMessage()
         }
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = "Data Export & Reports",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold
-                    )
-                },
-                navigationIcon = {
-                    IconButton(
-                        onClick = onNavigateBack,
-                        modifier = Modifier.testTag("export_back_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back"
-                        )
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface
-                )
-            )
-        },
-        snackbarHost = { SnackbarHost(snackbarHostState) },
-        containerColor = MaterialTheme.colorScheme.background,
-        modifier = modifier.testTag("export_screen")
-    ) { paddingValues ->
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(paddingValues),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            // 1. FORMAT SELECTOR
-            item {
-                Text(
-                    text = "Select export format",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(modifier = Modifier.height(8.dp))
+    val hasData = previewSummary.totalTransactions > 0
 
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .statusBarsPadding()
+            .testTag("export_screen")
+    ) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = 96.dp)
+        ) {
+            item { PremiumTopBar(onBack = onNavigateBack, backTag = "export_back_button") }
+            item { PremiumTitle(title = "Export", subtitle = "Reports and raw data, made on this phone") }
+
+            // ---- Format tiles -------------------------------------------------------------------
+            item {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 8.dp)
+                        .premiumEntrance(0),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     ExportFormatCard(
-                        format = ExportFormat.CSV,
-                        title = "CSV",
-                        subtitle = "Excel & Sheets",
+                        format = ExportFormat.CSV, title = "CSV", subtitle = "Excel, Sheets",
                         icon = Icons.Default.TableChart,
                         isSelected = filterState.format == ExportFormat.CSV,
                         onClick = { viewModel.setFormat(ExportFormat.CSV) },
                         modifier = Modifier.weight(1f)
                     )
                     ExportFormatCard(
-                        format = ExportFormat.PDF_REPORT,
-                        title = "PDF",
-                        subtitle = "Financial Report",
+                        format = ExportFormat.PDF_REPORT, title = "PDF", subtitle = "Report",
                         icon = Icons.Default.PictureAsPdf,
                         isSelected = filterState.format == ExportFormat.PDF_REPORT,
                         onClick = { viewModel.setFormat(ExportFormat.PDF_REPORT) },
                         modifier = Modifier.weight(1f)
                     )
                     ExportFormatCard(
-                        format = ExportFormat.JSON_BACKUP,
-                        title = "JSON",
-                        subtitle = "Raw Data",
+                        format = ExportFormat.JSON_BACKUP, title = "JSON", subtitle = "Raw data",
                         icon = Icons.Default.Description,
                         isSelected = filterState.format == ExportFormat.JSON_BACKUP,
                         onClick = { viewModel.setFormat(ExportFormat.JSON_BACKUP) },
@@ -192,211 +150,106 @@ fun ExportScreen(
                 }
             }
 
-            // 2. DATE RANGE
+            // ---- Period and filters -----------------------------------------------------------
+            item { PremiumSectionLabel("What to include") }
             item {
-                Text(
-                    text = "Time period",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.fillMaxWidth()
+                PremiumCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp)
+                        .premiumEntrance(1)
                 ) {
-                    items(ExportDateRange.values()) { range ->
-                        FilterChip(
-                            selected = filterState.dateRange == range,
-                            onClick = { viewModel.setDateRange(range) },
-                            label = { Text(range.label) },
-                            leadingIcon = if (filterState.dateRange == range) {
-                                {
-                                    Icon(
-                                        imageVector = Icons.Default.Check,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
-                            } else null,
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = EmeraldPrimary.copy(alpha = 0.15f),
-                                selectedLabelColor = EmeraldPrimary,
-                                selectedLeadingIconColor = EmeraldPrimary
-                            ),
-                            modifier = Modifier.testTag("date_range_${range.name}")
-                        )
+                    Column(Modifier.fillMaxWidth().padding(18.dp)) {
+                        FilterLabel("Period")
+                        ChipRow {
+                            ExportDateRange.values().forEach { range ->
+                                SelectChip(
+                                    text = range.label,
+                                    selected = filterState.dateRange == range,
+                                    onClick = { viewModel.setDateRange(range) },
+                                    modifier = Modifier.testTag("date_range_${range.name}")
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(16.dp))
+                        FilterLabel("Account")
+                        ChipRow {
+                            SelectChip("All accounts", filterState.accountId == null, { viewModel.setAccountFilter(null) })
+                            accounts.forEach { acc ->
+                                SelectChip(acc.name, filterState.accountId == acc.id, { viewModel.setAccountFilter(acc.id) })
+                            }
+                        }
+                        Spacer(Modifier.height(16.dp))
+                        FilterLabel("Type")
+                        ChipRow {
+                            SelectChip("All types", filterState.transactionType == null, { viewModel.setTypeFilter(null) })
+                            SelectChip("Expenses", filterState.transactionType == TransactionType.EXPENSE, { viewModel.setTypeFilter(TransactionType.EXPENSE) })
+                            SelectChip("Income", filterState.transactionType == TransactionType.INCOME, { viewModel.setTypeFilter(TransactionType.INCOME) })
+                        }
                     }
                 }
             }
 
-            // 3. ACCOUNT & CATEGORY FILTERS
+            // ---- Preview -------------------------------------------------------------------------
+            item { PremiumSectionLabel("Preview") }
             item {
-                Text(
-                    text = "FILTERS (OPTIONAL)",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-
-                // Account Filter Chips
-                Text(
-                    text = "Account",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.fillMaxWidth()
+                PremiumCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp)
+                        .premiumEntrance(2)
+                        .testTag("export_preview_card"),
+                    corner = 26.dp
                 ) {
-                    item {
-                        FilterChip(
-                            selected = filterState.accountId == null,
-                            onClick = { viewModel.setAccountFilter(null) },
-                            label = { Text("All Accounts") }
-                        )
-                    }
-                    items(accounts) { acc ->
-                        FilterChip(
-                            selected = filterState.accountId == acc.id,
-                            onClick = { viewModel.setAccountFilter(acc.id) },
-                            label = { Text(acc.name) }
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                // Type Filter Chips
-                Text(
-                    text = "Transaction Type",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    FilterChip(
-                        selected = filterState.transactionType == null,
-                        onClick = { viewModel.setTypeFilter(null) },
-                        label = { Text("All Types") }
-                    )
-                    FilterChip(
-                        selected = filterState.transactionType == TransactionType.EXPENSE,
-                        onClick = { viewModel.setTypeFilter(TransactionType.EXPENSE) },
-                        label = { Text("Expenses") }
-                    )
-                    FilterChip(
-                        selected = filterState.transactionType == TransactionType.INCOME,
-                        onClick = { viewModel.setTypeFilter(TransactionType.INCOME) },
-                        label = { Text("Income") }
-                    )
-                }
-            }
-
-            // 4. LIVE PREVIEW SUMMARY
-            item {
-                Text(
-                    text = "Export preview",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-
-                FlowlyCard(
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "Matching Transactions",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Text(
-                                text = "${previewSummary.totalTransactions} items",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.height(12.dp))
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = IncomeGreen.copy(alpha = 0.1f),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Column(modifier = Modifier.padding(10.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(20.dp)) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    "Matching transactions",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                if (previewSummary.periodLabel.isNotBlank()) {
                                     Text(
-                                        text = "Total Income",
+                                        previewSummary.periodLabel,
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = IncomeGreen
-                                    )
-                                    Spacer(modifier = Modifier.height(4.dp))
-                                    Text(
-                                        text = "+${CurrencyFormatter.format(previewSummary.totalIncome, settings.defaultCurrency, forceShow = true)}",
-                                        style = MaterialTheme.typography.bodyMedium.asAmount(),
-                                        fontWeight = FontWeight.Bold,
-                                        color = IncomeGreen
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
                             }
-
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = ExpenseRed.copy(alpha = 0.1f),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Column(modifier = Modifier.padding(10.dp)) {
-                                    Text(
-                                        text = "Total Expense",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = ExpenseRed
-                                    )
-                                    Spacer(modifier = Modifier.height(4.dp))
-                                    Text(
-                                        text = "-${CurrencyFormatter.format(previewSummary.totalExpense, settings.defaultCurrency, forceShow = true)}",
-                                        style = MaterialTheme.typography.bodyMedium.asAmount(),
-                                        fontWeight = FontWeight.Bold,
-                                        color = ExpenseRed
-                                    )
-                                }
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(12.dp))
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
                             Text(
-                                text = "Net Cash Flow",
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.SemiBold
+                                text = "${previewSummary.totalTransactions}",
+                                style = financialAmountStyle(fontSize = 28.sp, fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                        Spacer(Modifier.height(16.dp))
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            PreviewFigure(
+                                label = "Income",
+                                value = "+" + CurrencyFormatter.format(previewSummary.totalIncome, settings.defaultCurrency, forceShow = true),
+                                color = IncomeGreen,
+                                modifier = Modifier.weight(1f)
+                            )
+                            PreviewFigure(
+                                label = "Expenses",
+                                value = "-" + CurrencyFormatter.format(previewSummary.totalExpense, settings.defaultCurrency, forceShow = true),
+                                color = ExpenseRed,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        Spacer(Modifier.height(16.dp))
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                "Net cash flow",
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.weight(1f)
                             )
                             val net = previewSummary.netCashFlow
                             Text(
-                                text = "${if (net >= 0) "+" else ""}${CurrencyFormatter.format(net, settings.defaultCurrency, forceShow = true)}",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
+                                text = (if (net >= 0) "+" else "") + CurrencyFormatter.format(net, settings.defaultCurrency, forceShow = true),
+                                style = financialAmountStyle(fontSize = 18.sp, fontWeight = FontWeight.Bold),
                                 color = if (net >= 0) IncomeGreen else ExpenseRed
                             )
                         }
@@ -404,108 +257,111 @@ fun ExportScreen(
                 }
             }
 
-            // 5. ACTION BUTTONS
+            // ---- Actions ---------------------------------------------------------------------------
             item {
-                Spacer(modifier = Modifier.height(8.dp))
-
-                Button(
-                    onClick = { viewModel.exportAndShare(context) },
-                    enabled = !isExporting && previewSummary.totalTransactions > 0,
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(52.dp)
-                        .testTag("export_share_button"),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = EmeraldPrimary
-                    )
+                        .padding(horizontal = 20.dp, vertical = 20.dp)
+                        .premiumEntrance(3)
                 ) {
-                    if (isExporting) {
-                        CircularProgressIndicator(
-                            color = Color.White,
-                            modifier = Modifier.size(20.dp),
-                            strokeWidth = 2.dp
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Generating...")
-                    } else {
-                        Icon(
-                            imageVector = Icons.Default.Share,
-                            contentDescription = null,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
+                    PremiumButton(
+                        text = "Export and share  ·  ${filterState.format.extension.uppercase()}",
+                        onClick = { viewModel.exportAndShare(context) },
+                        enabled = hasData,
+                        loading = isExporting,
+                        leadingIcon = Icons.Default.Share,
+                        modifier = Modifier.testTag("export_share_button")
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    PremiumButton(
+                        text = "Save to device storage",
+                        onClick = { viewModel.saveToDownloads(context) },
+                        enabled = hasData && !isExporting,
+                        style = PremiumButtonStyle.Tinted,
+                        leadingIcon = Icons.Default.Download,
+                        modifier = Modifier.testTag("save_downloads_button")
+                    )
+                    if (!hasData) {
                         Text(
-                            text = "Export & Share (${filterState.format.label})",
-                            fontWeight = FontWeight.Bold
+                            text = "Nothing matches these filters yet.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth().padding(top = 10.dp)
                         )
                     }
                 }
+            }
 
-                Spacer(modifier = Modifier.height(10.dp))
-
-                OutlinedButton(
-                    onClick = { viewModel.saveToDownloads(context) },
-                    enabled = !isExporting && previewSummary.totalTransactions > 0,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(52.dp)
-                        .testTag("save_downloads_button"),
-                    shape = RoundedCornerShape(16.dp)
+            item {
+                PremiumGroup(
+                    header = "Bring data in",
+                    footer = "Exports and reports are made on your phone. Flowly does not send your records to any server.",
+                    topSpace = 4.dp
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.Download,
-                        contentDescription = null,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "Save to Device Storage",
-                        fontWeight = FontWeight.SemiBold
+                    PremiumRow(
+                        title = "Import transactions from CSV",
+                        subtitle = "Adds to your records, nothing is replaced",
+                        icon = Icons.Default.FileUpload,
+                        showDivider = false,
+                        modifier = Modifier.testTag("import_csv_button"),
+                        onClick = if (isExporting) null else ({ csvPickerLauncher.launch("text/*") })
                     )
                 }
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                OutlinedButton(
-                    onClick = { csvPickerLauncher.launch("text/*") },
-                    enabled = !isExporting,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(52.dp)
-                        .testTag("import_csv_button"),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = ButtonDefaults.outlinedButtonColors(
-                        contentColor = EmeraldPrimary
-                    ),
-                    border = BorderStroke(1.5.dp, EmeraldPrimary.copy(alpha = 0.6f))
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.FileUpload,
-                        contentDescription = null,
-                        modifier = Modifier.size(20.dp),
-                        tint = EmeraldPrimary
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "Import Transactions from CSV",
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                Text(
-                    text = "All exports and reports are generated 100% locally and offline on your device. Flowly never transmits your financial records to any server.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 4.dp)
-                )
             }
         }
+
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(16.dp)
+        )
     }
 }
 
+@Composable
+private fun FilterLabel(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(bottom = 8.dp)
+    )
+}
+
+@Composable
+private fun ChipRow(content: @Composable () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) { content() }
+}
+
+@Composable
+private fun PreviewFigure(label: String, value: String, color: androidx.compose.ui.graphics.Color, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(16.dp)
+    Column(
+        modifier = modifier
+            .clip(shape)
+            .background(MaterialTheme.colorScheme.background)
+            .border(0.5.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f), shape)
+            .padding(14.dp)
+    ) {
+        Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = value,
+            style = financialAmountStyle(fontSize = 16.sp, fontWeight = FontWeight.Bold),
+            color = color,
+            maxLines = 1
+        )
+    }
+}
+
+/** Selectable format tile: hairline when idle, accent outline when chosen. */
 @Composable
 fun ExportFormatCard(
     format: ExportFormat,
@@ -516,41 +372,38 @@ fun ExportFormatCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Surface(
+    val scheme = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(20.dp)
+    Column(
         modifier = modifier
-            .clip(RoundedCornerShape(16.dp))
-            .clickable { onClick() }
+            .clip(shape)
+            .background(scheme.surface)
+            .border(
+                width = if (isSelected) 1.5.dp else 0.5.dp,
+                color = if (isSelected) scheme.primary else scheme.outline.copy(alpha = 0.35f),
+                shape = shape
+            )
+            .pressable(pressedScale = 0.97f, onClick = onClick)
+            .padding(vertical = 16.dp, horizontal = 8.dp)
             .testTag("format_card_${format.name}"),
-        shape = RoundedCornerShape(16.dp),
-        color = if (isSelected) EmeraldPrimary.copy(alpha = 0.12f) else MaterialTheme.colorScheme.surface,
-        border = BorderStroke(
-            width = if (isSelected) 2.dp else 1.dp,
-            color = if (isSelected) EmeraldPrimary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-        )
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Column(
-            modifier = Modifier.padding(12.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = if (isSelected) EmeraldPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(28.dp)
-            )
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = if (isSelected) EmeraldPrimary else MaterialTheme.colorScheme.onSurface
-            )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1
-            )
-        }
+        AccentTile(
+            icon = icon,
+            accent = if (isSelected) scheme.primary else scheme.onSurfaceVariant,
+            size = 40.dp, corner = 13.dp, iconSize = 22.dp
+        )
+        Spacer(Modifier.height(10.dp))
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+            color = if (isSelected) scheme.primary else scheme.onSurface
+        )
+        Text(
+            text = subtitle,
+            style = MaterialTheme.typography.labelSmall,
+            color = scheme.onSurfaceVariant,
+            maxLines = 1
+        )
     }
 }

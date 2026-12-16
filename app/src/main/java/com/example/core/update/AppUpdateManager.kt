@@ -14,15 +14,22 @@ import com.example.BuildConfig
 import com.example.core.safety.DatabaseSafety
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.CacheControl
+import okhttp3.Dns
+import okhttp3.OkHttpClient
+import okhttp3.Request
 import org.json.JSONException
 import org.json.JSONObject
 import java.io.File
+import java.io.IOException
 import java.net.ConnectException
-import java.net.HttpURLConnection
+import java.net.Inet4Address
+import java.net.Inet6Address
+import java.net.InetAddress
 import java.net.SocketTimeoutException
-import java.net.URL
 import java.net.UnknownHostException
 import java.security.MessageDigest
+import java.util.concurrent.TimeUnit
 import javax.net.ssl.SSLException
 
 data class UpdateInfo(
@@ -94,6 +101,64 @@ object AppUpdateManager {
     // ---------------------------------------------------------------- check
 
     private const val GITHUB_API = "https://api.github.com"
+
+    /**
+     * Orders system-resolved addresses so IPv4 and native IPv6 are attempted before synthesized
+     * RFC 6052 NAT64 (`64:ff9b::/96`) addresses, while preserving every address for fallback on
+     * IPv6-only/DNS64 networks.
+     */
+    internal object PreferIpv4BeforeNat64Dns : Dns {
+        override fun lookup(hostname: String): List<InetAddress> =
+            orderAddresses(Dns.SYSTEM.lookup(hostname))
+
+        internal fun isNat64Address(address: InetAddress): Boolean {
+            if (address !is Inet6Address) return false
+            val b = address.address
+            return b.size == 16 &&
+                b[0] == 0x00.toByte() &&
+                b[1] == 0x64.toByte() &&
+                b[2] == 0xff.toByte() &&
+                b[3] == 0x9b.toByte() &&
+                b[4] == 0x00.toByte() &&
+                b[5] == 0x00.toByte() &&
+                b[6] == 0x00.toByte() &&
+                b[7] == 0x00.toByte() &&
+                b[8] == 0x00.toByte() &&
+                b[9] == 0x00.toByte() &&
+                b[10] == 0x00.toByte() &&
+                b[11] == 0x00.toByte()
+        }
+
+        internal fun orderAddresses(addresses: List<InetAddress>): List<InetAddress> {
+            val ipv4 = ArrayList<InetAddress>(addresses.size)
+            val nativeIpv6 = ArrayList<InetAddress>(addresses.size)
+            val nat64Ipv6 = ArrayList<InetAddress>(addresses.size)
+            for (addr in addresses) {
+                when {
+                    addr is Inet4Address -> ipv4.add(addr)
+                    isNat64Address(addr) -> nat64Ipv6.add(addr)
+                    else -> nativeIpv6.add(addr)
+                }
+            }
+            return ipv4 + nativeIpv6 + nat64Ipv6
+        }
+    }
+
+    internal fun buildHttpClient(
+        connectTimeoutSeconds: Long = 8L,
+        readTimeoutSeconds: Long = 15L,
+        dns: Dns = PreferIpv4BeforeNat64Dns
+    ): OkHttpClient = OkHttpClient.Builder()
+        .connectTimeout(connectTimeoutSeconds, TimeUnit.SECONDS)
+        .readTimeout(readTimeoutSeconds, TimeUnit.SECONDS)
+        .followRedirects(true)
+        .followSslRedirects(true)
+        .retryOnConnectionFailure(true)
+        .dns(dns)
+        .build()
+
+    private val apiClient: OkHttpClient by lazy { buildHttpClient(connectTimeoutSeconds = 8L, readTimeoutSeconds = 15L) }
+    private val downloadClient: OkHttpClient by lazy { buildHttpClient(connectTimeoutSeconds = 10L, readTimeoutSeconds = 30L) }
     private val REPO_PATTERN = Regex("[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
     private val VERSION_PATTERN = Regex("\\d+(\\.\\d+)*")
     private val STRICT_VERSION = Regex("(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)")
@@ -129,35 +194,36 @@ object AppUpdateManager {
         force: Boolean,
         apiBase: String = GITHUB_API,
         markChecked: () -> Unit = {},
-        currentVersionCode: Long? = null
+        currentVersionCode: Long? = null,
+        client: OkHttpClient = apiClient
     ): UpdateCheckResult {
         if (!isValidRepo(repo)) return UpdateCheckResult.Failed(MSG_BAD_REPO)
         return try {
-            val conn = (URL("$apiBase/repos/$repo/releases/latest").openConnection() as HttpURLConnection).apply {
-                connectTimeout = 10_000
-                readTimeout = 15_000
-                useCaches = false // never act on a cached answer about which release is current
-                setRequestProperty("Accept", "application/vnd.github+json")
-                setRequestProperty("X-GitHub-Api-Version", "2022-11-28")
-                setRequestProperty("Cache-Control", "no-cache")
-                setRequestProperty("User-Agent", "Flowly-Android/$currentVersion")
-            }
-            val code = conn.responseCode
-            when {
-                code == 404 -> {
-                    markChecked()
-                    // 404 = no published release yet, a wrong repo name, or a private repository.
-                    if (force) UpdateCheckResult.Failed(
-                        "No published release found in $repo. The repository must be public and have at least one release."
-                    ) else UpdateCheckResult.UpToDate
-                }
-                code != 200 -> UpdateCheckResult.Failed(
-                    httpFailureMessage(code, conn.getHeaderField("X-RateLimit-Remaining"), conn.getHeaderField("Retry-After"))
-                )
-                else -> {
-                    val body = conn.inputStream.bufferedReader().use { it.readText() }
-                    markChecked()
-                    parseRelease(body, currentVersion, { fetchSha(it) }, currentVersionCode)
+            val request = Request.Builder()
+                .url("$apiBase/repos/$repo/releases/latest")
+                .cacheControl(CacheControl.FORCE_NETWORK)
+                .header("Accept", "application/vnd.github+json")
+                .header("X-GitHub-Api-Version", "2022-11-28")
+                .header("User-Agent", "Flowly-Android/$currentVersion")
+                .build()
+            client.newCall(request).execute().use { response ->
+                val code = response.code
+                when {
+                    code == 404 -> {
+                        markChecked()
+                        // 404 = no published release yet, a wrong repo name, or a private repository.
+                        if (force) UpdateCheckResult.Failed(
+                            "No published release found in $repo. The repository must be public and have at least one release."
+                        ) else UpdateCheckResult.UpToDate
+                    }
+                    code != 200 -> UpdateCheckResult.Failed(
+                        httpFailureMessage(code, response.header("X-RateLimit-Remaining"), response.header("Retry-After"))
+                    )
+                    else -> {
+                        val body = response.body?.string().orEmpty()
+                        markChecked()
+                        parseRelease(body, currentVersion, { fetchSha(it, client) }, currentVersionCode)
+                    }
                 }
             }
         } catch (e: Exception) {
@@ -247,20 +313,23 @@ object AppUpdateManager {
     }
 
     internal fun describeFailure(e: Exception): String = when (e) {
-        is UnknownHostException, is ConnectException, is SocketTimeoutException, is SSLException ->
+        is UnknownHostException, is ConnectException, is SocketTimeoutException, is SSLException, is IOException ->
             "Couldn't reach GitHub. Check your internet connection and try again."
         else -> e.localizedMessage ?: "Could not reach GitHub"
     }
 
     /** Reads a `.sha256` file ("<64 hex>  <name>"); anything that is not a 64-digit hex checksum is rejected. */
-    private fun fetchSha(url: String): String? = try {
-        val conn = URL(url).openConnection() as HttpURLConnection
-        conn.connectTimeout = 10_000; conn.readTimeout = 15_000
-        conn.instanceFollowRedirects = true
-        conn.useCaches = false
-        if (conn.responseCode != 200) null
-        else conn.inputStream.bufferedReader().use { it.readText() }.trim().split(Regex("\\s+")).firstOrNull()
-            ?.takeIf { SHA256_HEX.matches(it) }
+    private fun fetchSha(url: String, client: OkHttpClient = apiClient): String? = try {
+        val request = Request.Builder()
+            .url(url)
+            .cacheControl(CacheControl.FORCE_NETWORK)
+            .header("User-Agent", "Flowly-Android/${BuildConfig.VERSION_NAME}")
+            .build()
+        client.newCall(request).execute().use { response ->
+            if (response.code != 200) null
+            else response.body?.string()?.trim()?.split(Regex("\\s+"))?.firstOrNull()
+                ?.takeIf { SHA256_HEX.matches(it) }
+        }
     } catch (_: Exception) { null }
 
     /**
@@ -312,47 +381,49 @@ object AppUpdateManager {
         dir.listFiles()?.forEach { it.delete() }
         val out = File(dir, "flowly-${info.versionName}.apk")
         try {
-            val conn = (URL(info.apkUrl).openConnection() as HttpURLConnection).apply {
-                connectTimeout = 15_000; readTimeout = 30_000
-                instanceFollowRedirects = true
-                setRequestProperty("User-Agent", "Flowly-Android/${BuildConfig.VERSION_NAME}")
-            }
-            if (conn.responseCode != 200) {
-                return@withContext DownloadResult.Failed(
-                    if (conn.responseCode == 404) "The update file is no longer on GitHub (404). Check for updates again."
-                    else "Download failed (${conn.responseCode}). Please try again."
-                )
-            }
-            val total = conn.contentLengthLong.takeIf { it > 0 } ?: info.apkSizeBytes
-            val digest = MessageDigest.getInstance("SHA-256")
-            var done = 0L
-            conn.inputStream.use { input ->
-                out.outputStream().use { output ->
-                    val buf = ByteArray(64 * 1024)
-                    while (true) {
-                        val n = input.read(buf)
-                        if (n < 0) break
-                        output.write(buf, 0, n)
-                        digest.update(buf, 0, n)
-                        done += n
-                        if (total > 0) onProgress((done.toFloat() / total).coerceIn(0f, 1f))
+            val request = Request.Builder()
+                .url(info.apkUrl)
+                .header("User-Agent", "Flowly-Android/${BuildConfig.VERSION_NAME}")
+                .build()
+            downloadClient.newCall(request).execute().use { response ->
+                if (response.code != 200) {
+                    return@withContext DownloadResult.Failed(
+                        if (response.code == 404) "The update file is no longer on GitHub (404). Check for updates again."
+                        else "Download failed (${response.code}). Please try again."
+                    )
+                }
+                val body = response.body ?: return@withContext DownloadResult.Failed("Download failed (empty response).")
+                val total = body.contentLength().takeIf { it > 0 } ?: info.apkSizeBytes
+                val digest = MessageDigest.getInstance("SHA-256")
+                var done = 0L
+                body.byteStream().use { input ->
+                    out.outputStream().use { output ->
+                        val buf = ByteArray(64 * 1024)
+                        while (true) {
+                            val n = input.read(buf)
+                            if (n < 0) break
+                            output.write(buf, 0, n)
+                            digest.update(buf, 0, n)
+                            done += n
+                            if (total > 0) onProgress((done.toFloat() / total).coerceIn(0f, 1f))
+                        }
                     }
                 }
+                val actual = digest.digest().joinToString("") { "%02x".format(it) }
+                if (total > 0 && info.apkSizeBytes > 0 && done != total) {
+                    out.delete()
+                    return@withContext DownloadResult.Failed("The download was cut short. Please try again.")
+                }
+                if (actual != expected) {
+                    out.delete()
+                    return@withContext DownloadResult.Failed("The download is corrupted (checksum mismatch). Please try again.")
+                }
+                verifyPackage(context, out, info)?.let { problem ->
+                    out.delete()
+                    return@withContext DownloadResult.Failed(problem)
+                }
+                DownloadResult.Ready(out)
             }
-            val actual = digest.digest().joinToString("") { "%02x".format(it) }
-            if (total > 0 && info.apkSizeBytes > 0 && done != total) {
-                out.delete()
-                return@withContext DownloadResult.Failed("The download was cut short. Please try again.")
-            }
-            if (actual != expected) {
-                out.delete()
-                return@withContext DownloadResult.Failed("The download is corrupted (checksum mismatch). Please try again.")
-            }
-            verifyPackage(context, out, info)?.let { problem ->
-                out.delete()
-                return@withContext DownloadResult.Failed(problem)
-            }
-            DownloadResult.Ready(out)
         } catch (e: Exception) {
             out.delete()
             DownloadResult.Failed(describeFailure(e))

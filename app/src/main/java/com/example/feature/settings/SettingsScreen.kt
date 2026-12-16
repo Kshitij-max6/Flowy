@@ -1,7 +1,12 @@
 package com.example.feature.settings
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -53,6 +58,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -62,11 +68,16 @@ import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.BuildConfig
 import com.example.core.safety.DatabaseSafety
+import com.example.core.safety.PreUpdateDatabaseExporter
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.example.core.ui.AccentTile
 import com.example.core.ui.AppleSegmentedControl
 import com.example.core.ui.NeutralChip
@@ -126,7 +137,60 @@ fun SettingsScreen(
     val updateViewModel = activityUpdateViewModel()
     val updateState by updateViewModel.state.collectAsStateWithLifecycle()
     var confirmRestoreBackup by remember { mutableStateOf(false) }
+    var showPreUpdateExportSheet by remember { mutableStateOf(false) }
+    var preUpdateExportBusy by remember { mutableStateOf(false) }
+    var preUpdateReportText by remember { mutableStateOf<String?>(null) }
+    var preUpdateExportStatus by remember { mutableStateOf<String?>(null) }
+    val coroutineScope = rememberCoroutineScope()
     val hasPreUpdateBackup = remember(confirmRestoreBackup) { DatabaseSafety.hasPreUpdateBackup(context) }
+
+    val exportPreUpdateDbLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/octet-stream")
+    ) { uri: Uri? ->
+        if (uri != null) {
+            preUpdateExportBusy = true
+            preUpdateExportStatus = null
+            coroutineScope.launch {
+                val result = withContext(Dispatchers.IO) {
+                    PreUpdateDatabaseExporter.exportPreUpdateDatabase(context, uri)
+                }
+                preUpdateExportBusy = false
+                when (result) {
+                    is PreUpdateDatabaseExporter.ExportResult.Success -> {
+                        preUpdateReportText = result.report.formatReportText()
+                        preUpdateExportStatus = "Read-only database copy exported (${result.exportedBytes} bytes). Original backup was not modified."
+                    }
+                    is PreUpdateDatabaseExporter.ExportResult.Failure -> {
+                        preUpdateExportStatus = "Export aborted: ${result.reason}"
+                    }
+                }
+            }
+        }
+    }
+
+    val exportPreUpdateReportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("text/plain")
+    ) { uri: Uri? ->
+        val reportText = preUpdateReportText
+        if (uri != null && reportText != null) {
+            coroutineScope.launch {
+                val ok = withContext(Dispatchers.IO) {
+                    try {
+                        context.contentResolver.openOutputStream(uri)?.use { out ->
+                            out.write(reportText.toByteArray(Charsets.UTF_8))
+                        } != null
+                    } catch (_: Exception) {
+                        false
+                    }
+                }
+                preUpdateExportStatus = if (ok) {
+                    "Diagnostic report saved."
+                } else {
+                    "Could not save diagnostic report."
+                }
+            }
+        }
+    }
 
     val settings = uiState.userSettings
     val currency = uiState.selectedCurrency
@@ -284,6 +348,32 @@ fun SettingsScreen(
                     modifier = Modifier.testTag("settings_menu_data_export_&_financial_reports")
                 )
                 if (hasPreUpdateBackup) {
+                    PremiumRow(
+                        title = "Export Pre-Update Database (Read Only)",
+                        subtitle = "Inspect and export pre-update copy without restoring",
+                        icon = Icons.Default.FileDownload,
+                        onClick = {
+                            showPreUpdateExportSheet = true
+                            preUpdateExportBusy = true
+                            preUpdateExportStatus = null
+                            coroutineScope.launch {
+                                val result = withContext(Dispatchers.IO) {
+                                    PreUpdateDatabaseExporter.inspectPreUpdateBackup(context)
+                                }
+                                preUpdateExportBusy = false
+                                when (result) {
+                                    is PreUpdateDatabaseExporter.ExportResult.Success -> {
+                                        preUpdateReportText = result.report.formatReportText()
+                                    }
+                                    is PreUpdateDatabaseExporter.ExportResult.Failure -> {
+                                        preUpdateReportText = null
+                                        preUpdateExportStatus = "Inspection failed: ${result.reason}"
+                                    }
+                                }
+                            }
+                        },
+                        modifier = Modifier.testTag("settings_menu_export_pre-update_database")
+                    )
                     PremiumRow(
                         title = "Restore pre-update backup",
                         subtitle = "Go back to the data saved before the last update",
@@ -490,6 +580,74 @@ fun SettingsScreen(
                 }
             )
             PremiumButton(text = "Cancel", style = PremiumButtonStyle.Plain, onClick = { confirmRestoreBackup = false })
+        }
+    }
+    if (showPreUpdateExportSheet) {
+        PremiumSheet(onDismiss = { if (!preUpdateExportBusy) showPreUpdateExportSheet = false }) {
+            Text(
+                text = "Export Pre-Update Database (Read Only)",
+                style = MaterialTheme.typography.headlineSmall,
+                color = MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Text(
+                text = "Reads files/pre_update_backup/flowly_database in a temporary staging copy. " +
+                    "Never restores or modifies your live database or backup files.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 12.dp)
+            )
+            if (preUpdateExportBusy) {
+                Text(
+                    text = "Verifying staged SQLite snapshot...",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp)
+                )
+            }
+            preUpdateReportText?.let { reportText ->
+                Text(
+                    text = reportText,
+                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(220.dp)
+                        .verticalScroll(rememberScrollState())
+                        .padding(vertical = 8.dp)
+                )
+            }
+            preUpdateExportStatus?.let { statusMsg ->
+                Text(
+                    text = statusMsg,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp)
+                )
+            }
+            PremiumButton(
+                text = "Export .db Copy",
+                style = PremiumButtonStyle.Primary,
+                enabled = !preUpdateExportBusy && preUpdateReportText != null,
+                onClick = { exportPreUpdateDbLauncher.launch("flowly-pre-update-readonly.db") }
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            PremiumButton(
+                text = "Save Diagnostic Report (.txt)",
+                style = PremiumButtonStyle.Plain,
+                enabled = !preUpdateExportBusy && preUpdateReportText != null,
+                onClick = { exportPreUpdateReportLauncher.launch("flowly-pre-update-report.txt") }
+            )
+            PremiumButton(
+                text = "Close",
+                style = PremiumButtonStyle.Plain,
+                enabled = !preUpdateExportBusy,
+                onClick = { showPreUpdateExportSheet = false }
+            )
         }
     }
 }

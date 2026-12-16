@@ -594,7 +594,9 @@ fun PremiumField(
     prefix: String? = null,
     large: Boolean = false,
     isError: Boolean = false,
-    singleLine: Boolean = true
+    singleLine: Boolean = true,
+    /** Goes on the outer box (for example `Modifier.weight(1f)` to put two fields side by side). */
+    containerModifier: Modifier = Modifier
 ) {
     val scheme = MaterialTheme.colorScheme
     var focused by remember { mutableStateOf(false) }
@@ -610,7 +612,7 @@ fun PremiumField(
         MaterialTheme.typography.titleMedium.copy(color = scheme.onSurface)
     }
     Column(
-        modifier = Modifier
+        modifier = containerModifier
             .fillMaxWidth()
             .clip(shape)
             .background(scheme.background)

@@ -462,7 +462,10 @@ fun FlowlyApp(
                     )
                     NetWorthScreen(
                         viewModel = netWorthViewModel,
-                        onNavigateBack = { navController.popBackStack() }
+                        onNavigateBack = { navController.popBackStack() },
+                        onNavigateToAccounts = { navController.navigate(Screen.Accounts.route) },
+                        onNavigateToCreditCards = { navController.navigate(Screen.CreditCards.route) },
+                        onNavigateToLoans = { navController.navigate(Screen.Loans.route) }
                     )
                 }
 
@@ -473,7 +476,8 @@ fun FlowlyApp(
                     )
                     CashFlowForecastScreen(
                         viewModel = cashFlowViewModel,
-                        onNavigateBack = { navController.popBackStack() }
+                        onNavigateBack = { navController.popBackStack() },
+                        onNavigateToRecurring = { navController.navigate(Screen.Recurring.route) }
                     )
                 }
 

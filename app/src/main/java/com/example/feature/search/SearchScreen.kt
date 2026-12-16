@@ -1,11 +1,7 @@
 package com.example.feature.search
 
-import androidx.compose.animation.AnimatedVisibility
-import com.example.ui.theme.asAmount
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,79 +10,77 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.AccountBalance
-import androidx.compose.material.icons.filled.Category
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.CreditCard
-import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SearchOff
 import androidx.compose.material.icons.filled.SwapHoriz
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.AssistChipDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.core.ui.FlowlyCard
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.core.ui.EmptyState
+import com.example.core.ui.PremiumGroup
+import com.example.core.ui.PremiumRow
+import com.example.core.ui.RoundBackButton
+import com.example.core.ui.StatusChip
 import com.example.core.ui.TransactionItemRow
+import com.example.core.ui.premiumEntrance
 import com.example.core.util.CategoryIconHelper
 import com.example.core.util.CurrencyFormatter
 import com.example.core.util.DateUtils
 import com.example.domain.model.Account
 import com.example.domain.model.Category
 import com.example.domain.model.CreditCard
-import com.example.domain.model.GlobalSearchResults
 import com.example.domain.model.GoalDetail
 import com.example.domain.model.Loan
 import com.example.domain.model.RecurringDetail
-import com.example.domain.model.TransactionDetail
-import com.example.domain.model.TransactionType
-import com.example.ui.theme.EmeraldPrimary
 import com.example.ui.theme.ExpenseRed
 import com.example.ui.theme.IncomeGreen
-import com.example.ui.theme.TransferCyan
+import com.example.ui.theme.financialAmountStyle
+import com.example.ui.theme.pressable
 
-@OptIn(ExperimentalMaterial3Api::class)
+// =============================================================================
+// GLOBAL SEARCH (premium redesign)
+//   * round back button + a calm search field (focused on arrival, outline turns accent)
+//   * empty query: recent searches in one group; results: one inset group per record type
+//   * transactions keep the shared transaction row so they look the same everywhere
+// The query, debounce, recents and routing are unchanged; this file only presents them.
+// =============================================================================
+
 @Composable
 fun SearchScreen(
     viewModel: SearchViewModel,
@@ -99,576 +93,354 @@ fun SearchScreen(
     onNavigateToLoans: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val searchQuery by viewModel.searchQuery.collectAsState()
-    val searchResults by viewModel.searchResults.collectAsState()
-    val recentSearches by viewModel.recentSearches.collectAsState()
-    val settings by viewModel.userSettings.collectAsState()
+    val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
+    val searchResults by viewModel.searchResults.collectAsStateWithLifecycle()
+    val recentSearches by viewModel.recentSearches.collectAsStateWithLifecycle()
+    val settings by viewModel.userSettings.collectAsStateWithLifecycle()
     val focusManager = LocalFocusManager.current
+    val currency = settings.defaultCurrency
 
-    Scaffold(
-        topBar = {
-            Surface(
-                color = MaterialTheme.colorScheme.surface,
-                shadowElevation = 2.dp
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 8.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    IconButton(
-                        onClick = onNavigateBack,
-                        modifier = Modifier.testTag("search_back_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back",
-                            tint = MaterialTheme.colorScheme.onSurface
-                        )
-                    }
-
-                    OutlinedTextField(
-                        value = searchQuery,
-                        onValueChange = viewModel::onQueryChange,
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(end = 8.dp)
-                            .testTag("search_input_field"),
-                        placeholder = {
-                            Text(
-                                text = "Search transactions, accounts, bills...",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Default.Search,
-                                contentDescription = "Search",
-                                tint = EmeraldPrimary
-                            )
-                        },
-                        trailingIcon = {
-                            if (searchQuery.isNotEmpty()) {
-                                IconButton(
-                                    onClick = viewModel::clearQuery,
-                                    modifier = Modifier.testTag("search_clear_button")
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Clear,
-                                        contentDescription = "Clear",
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-                        },
-                        singleLine = true,
-                        shape = RoundedCornerShape(16.dp),
-                        colors = TextFieldDefaults.colors(
-                            focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
-                            focusedIndicatorColor = EmeraldPrimary,
-                            unfocusedIndicatorColor = Color.Transparent
-                        ),
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                        keyboardActions = KeyboardActions(
-                            onSearch = {
-                                viewModel.recordSearch(searchQuery)
-                                focusManager.clearFocus()
-                            }
-                        )
-                    )
-                }
-            }
-        },
-        containerColor = MaterialTheme.colorScheme.background,
-        modifier = modifier.testTag("search_screen")
-    ) { paddingValues ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(paddingValues)
-        ) {
-            if (searchQuery.isBlank()) {
-                // Empty query view: Recent searches & Quick Search suggestions
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
-                ) {
-                    if (recentSearches.isNotEmpty()) {
-                        item {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = "Recent searches",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-
-                                TextButton(
-                                    onClick = viewModel::clearAllRecentSearches,
-                                    modifier = Modifier.testTag("clear_recent_searches_button")
-                                ) {
-                                    Text(
-                                        text = "Clear all",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = EmeraldPrimary
-                                    )
-                                }
-                            }
-                        }
-
-                        items(recentSearches, key = { it.id }) { item ->
-                            RecentSearchRow(
-                                query = item.query,
-                                onSelect = {
-                                    viewModel.selectRecentSearch(item.query)
-                                    focusManager.clearFocus()
-                                },
-                                onDelete = { viewModel.deleteRecentSearch(item.query) }
-                            )
-                        }
-                    }
-
-                    item {
-                        Spacer(modifier = Modifier.height(8.dp))
-                        FlowlyCard(
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(modifier = Modifier.padding(16.dp)) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(
-                                        imageVector = Icons.Default.Search,
-                                        contentDescription = null,
-                                        tint = EmeraldPrimary,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text(
-                                        text = "Universal Offline Search",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                }
-                                Spacer(modifier = Modifier.height(6.dp))
-                                Text(
-                                    text = "Instant real-time search across all your records: transaction notes, merchants, category names, bank accounts, recurring payments, credit cards, loans, and goals.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                    }
-                }
-            } else {
-                // Results view
-                if (searchResults.isEmpty) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(24.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center
-                        ) {
-                            Surface(
-                                shape = CircleShape,
-                                color = MaterialTheme.colorScheme.surfaceVariant,
-                                modifier = Modifier.size(72.dp)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = Icons.Default.SearchOff,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(36.dp)
-                                    )
-                                }
-                            }
-                            Spacer(modifier = Modifier.height(16.dp))
-                            Text(
-                                text = "No results found",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Text(
-                                text = "We couldn't find anything matching \"$searchQuery\"",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                } else {
-                    LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp)
-                    ) {
-                        item {
-                            Text(
-                                text = "${searchResults.totalResultCount} RESULTS FOUND",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = EmeraldPrimary
-                            )
-                        }
-
-                        // TRANSACTIONS
-                        if (searchResults.transactions.isNotEmpty()) {
-                            item {
-                                SearchSectionHeader(
-                                    title = "Transactions",
-                                    count = searchResults.transactions.size,
-                                    icon = Icons.Default.ReceiptLong
-                                )
-                            }
-
-                            items(searchResults.transactions, key = { "tx_${it.transaction.id}" }) { item ->
-                                TransactionItemRow(
-                                    item = item,
-                                    currencySymbol = settings.defaultCurrency,
-                                    onClick = { onNavigateToTransactionDetail(item.transaction.id) }
-                                )
-                            }
-                        }
-
-                        // ACCOUNTS
-                        if (searchResults.accounts.isNotEmpty()) {
-                            item {
-                                SearchSectionHeader(
-                                    title = "Accounts",
-                                    count = searchResults.accounts.size,
-                                    icon = Icons.Default.AccountBalance
-                                )
-                            }
-
-                            items(searchResults.accounts, key = { "acc_${it.id}" }) { account ->
-                                AccountSearchResultItem(
-                                    account = account,
-                                    currencySymbol = settings.defaultCurrency,
-                                    onClick = onNavigateToAccounts
-                                )
-                            }
-                        }
-
-                        // CATEGORIES
-                        if (searchResults.categories.isNotEmpty()) {
-                            item {
-                                SearchSectionHeader(
-                                    title = "Categories",
-                                    count = searchResults.categories.size,
-                                    icon = Icons.Default.Category
-                                )
-                            }
-
-                            items(searchResults.categories, key = { "cat_${it.id}" }) { cat ->
-                                CategorySearchResultItem(category = cat)
-                            }
-                        }
-
-                        // RECURRING & SUBSCRIPTIONS
-                        if (searchResults.subscriptions.isNotEmpty()) {
-                            item {
-                                SearchSectionHeader(
-                                    title = "Subscriptions & recurring",
-                                    count = searchResults.subscriptions.size,
-                                    icon = Icons.Default.SwapHoriz
-                                )
-                            }
-
-                            items(searchResults.subscriptions, key = { "rec_${it.recurring.id}" }) { rec ->
-                                RecurringSearchResultItem(
-                                    item = rec,
-                                    currencySymbol = settings.defaultCurrency,
-                                    onClick = onNavigateToRecurring
-                                )
-                            }
-                        }
-
-                        // GOALS
-                        if (searchResults.goals.isNotEmpty()) {
-                            item {
-                                SearchSectionHeader(
-                                    title = "Financial goals",
-                                    count = searchResults.goals.size,
-                                    icon = Icons.Default.Flag
-                                )
-                            }
-
-                            items(searchResults.goals, key = { "goal_${it.goal.id}" }) { goal ->
-                                GoalSearchResultItem(
-                                    goal = goal,
-                                    currencySymbol = settings.defaultCurrency,
-                                    onClick = onNavigateToGoals
-                                )
-                            }
-                        }
-
-                        // CREDIT CARDS
-                        if (searchResults.creditCards.isNotEmpty()) {
-                            item {
-                                SearchSectionHeader(
-                                    title = "Credit cards",
-                                    count = searchResults.creditCards.size,
-                                    icon = Icons.Default.CreditCard
-                                )
-                            }
-
-                            items(searchResults.creditCards, key = { "card_${it.id}" }) { card ->
-                                CreditCardSearchResultItem(
-                                    card = card,
-                                    currencySymbol = settings.defaultCurrency,
-                                    onClick = onNavigateToCreditCards
-                                )
-                            }
-                        }
-
-                        // LOANS
-                        if (searchResults.loans.isNotEmpty()) {
-                            item {
-                                SearchSectionHeader(
-                                    title = "Loans & borrowing",
-                                    count = searchResults.loans.size,
-                                    icon = Icons.Default.ReceiptLong
-                                )
-                            }
-
-                            items(searchResults.loans, key = { "loan_${it.id}" }) { loan ->
-                                LoanSearchResultItem(
-                                    loan = loan,
-                                    currencySymbol = settings.defaultCurrency,
-                                    onClick = onNavigateToLoans
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun RecentSearchRow(
-    query: String,
-    onSelect: () -> Unit,
-    onDelete: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Surface(
+    Column(
         modifier = modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .clickable { onSelect() }
-            .testTag("recent_search_item_$query"),
-        color = MaterialTheme.colorScheme.surface
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .statusBarsPadding()
+            .imePadding()
+            .testTag("search_screen")
     ) {
+        // ---- Top: back + field ---------------------------------------------------------------
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+                .padding(start = 12.dp, end = 20.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
+            RoundBackButton(onClick = onNavigateBack, modifier = Modifier.testTag("search_back_button"))
+            Spacer(Modifier.width(6.dp))
+            SearchField(
+                query = searchQuery,
+                onQueryChange = viewModel::onQueryChange,
+                onClear = viewModel::clearQuery,
+                onSearch = {
+                    viewModel.recordSearch(searchQuery)
+                    focusManager.clearFocus()
+                },
                 modifier = Modifier.weight(1f)
-            ) {
-                Icon(
-                    imageVector = Icons.Default.History,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(modifier = Modifier.width(12.dp))
-                Text(
-                    text = query,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
+            )
+        }
 
-            IconButton(
-                onClick = onDelete,
-                modifier = Modifier.size(24.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Clear,
-                    contentDescription = "Remove",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(16.dp)
+        if (searchQuery.isBlank()) {
+            // ---- Empty query: recents -------------------------------------------------------------
+            if (recentSearches.isEmpty()) {
+                EmptyState(
+                    title = "Search everything",
+                    subtitle = "Transactions, accounts, categories, bills, goals, cards and loans. It all stays on your phone.",
+                    icon = Icons.Default.Search,
+                    modifier = Modifier.padding(top = 48.dp)
                 )
+            } else {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(bottom = 96.dp)
+                ) {
+                    item {
+                        PremiumGroup(
+                            header = "Recent searches",
+                            footer = "Search looks through every record on this phone.",
+                            topSpace = 12.dp
+                        ) {
+                            recentSearches.forEach { recent ->
+                                PremiumRow(
+                                    title = recent.query,
+                                    icon = Icons.Default.History,
+                                    showChevron = false,
+                                    modifier = Modifier.testTag("recent_search_item_${recent.query}"),
+                                    onClick = {
+                                        viewModel.selectRecentSearch(recent.query)
+                                        focusManager.clearFocus()
+                                    },
+                                    trailing = {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(36.dp)
+                                                .pressable(pressedScale = 0.9f, onClick = { viewModel.deleteRecentSearch(recent.query) }),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Clear,
+                                                contentDescription = "Remove ${recent.query}",
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                    }
+                                )
+                            }
+                            PremiumRow(
+                                title = "Clear all",
+                                showDivider = false,
+                                titleColor = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.testTag("clear_recent_searches_button"),
+                                onClick = viewModel::clearAllRecentSearches,
+                                showChevron = false
+                            )
+                        }
+                    }
+                }
+            }
+        } else if (searchResults.isEmpty) {
+            // ---- No results -------------------------------------------------------------------------
+            EmptyState(
+                title = "No results",
+                subtitle = "Nothing matches \"$searchQuery\". Try a shorter word, a merchant or an account name.",
+                icon = Icons.Default.SearchOff,
+                modifier = Modifier.padding(top = 48.dp)
+            )
+        } else {
+            // ---- Results ----------------------------------------------------------------------------
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(bottom = 96.dp)
+            ) {
+                item {
+                    Text(
+                        text = if (searchResults.totalResultCount == 1) "1 result" else "${searchResults.totalResultCount} results",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 38.dp, top = 8.dp)
+                    )
+                }
+
+                // Transactions
+                if (searchResults.transactions.isNotEmpty()) {
+                    item { ResultHeader("Transactions", searchResults.transactions.size) }
+                    items(searchResults.transactions, key = { "tx_${it.transaction.id}" }) { detail ->
+                        TransactionItemRow(
+                            item = detail,
+                            currencySymbol = currency,
+                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+                            onClick = { onNavigateToTransactionDetail(detail.transaction.id) }
+                        )
+                    }
+                }
+
+                // Accounts
+                if (searchResults.accounts.isNotEmpty()) {
+                    item {
+                        PremiumGroup(header = "Accounts  ·  ${searchResults.accounts.size}") {
+                            val list = searchResults.accounts
+                            list.forEachIndexed { i, account ->
+                                AccountSearchResultItem(account, currency, showDivider = i < list.lastIndex, onClick = onNavigateToAccounts)
+                            }
+                        }
+                    }
+                }
+
+                // Categories
+                if (searchResults.categories.isNotEmpty()) {
+                    item {
+                        PremiumGroup(header = "Categories  ·  ${searchResults.categories.size}") {
+                            val list = searchResults.categories
+                            list.forEachIndexed { i, category ->
+                                CategorySearchResultItem(category, showDivider = i < list.lastIndex)
+                            }
+                        }
+                    }
+                }
+
+                // Subscriptions and recurring
+                if (searchResults.subscriptions.isNotEmpty()) {
+                    item {
+                        PremiumGroup(header = "Subscriptions & recurring  ·  ${searchResults.subscriptions.size}") {
+                            val list = searchResults.subscriptions
+                            list.forEachIndexed { i, rec ->
+                                RecurringSearchResultItem(rec, currency, showDivider = i < list.lastIndex, onClick = onNavigateToRecurring)
+                            }
+                        }
+                    }
+                }
+
+                // Goals
+                if (searchResults.goals.isNotEmpty()) {
+                    item {
+                        PremiumGroup(header = "Financial goals  ·  ${searchResults.goals.size}") {
+                            val list = searchResults.goals
+                            list.forEachIndexed { i, goal ->
+                                GoalSearchResultItem(goal, currency, showDivider = i < list.lastIndex, onClick = onNavigateToGoals)
+                            }
+                        }
+                    }
+                }
+
+                // Credit cards
+                if (searchResults.creditCards.isNotEmpty()) {
+                    item {
+                        PremiumGroup(header = "Credit cards  ·  ${searchResults.creditCards.size}") {
+                            val list = searchResults.creditCards
+                            list.forEachIndexed { i, card ->
+                                CreditCardSearchResultItem(card, currency, showDivider = i < list.lastIndex, onClick = onNavigateToCreditCards)
+                            }
+                        }
+                    }
+                }
+
+                // Loans
+                if (searchResults.loans.isNotEmpty()) {
+                    item {
+                        PremiumGroup(header = "Loans & borrowing  ·  ${searchResults.loans.size}") {
+                            val list = searchResults.loans
+                            list.forEachIndexed { i, loan ->
+                                LoanSearchResultItem(loan, currency, showDivider = i < list.lastIndex, onClick = onNavigateToLoans)
+                            }
+                        }
+                    }
+                }
             }
         }
     }
 }
 
+// -----------------------------------------------------------------------------
+// Field
+// -----------------------------------------------------------------------------
+
 @Composable
-fun SearchSectionHeader(
-    title: String,
-    count: Int,
-    icon: ImageVector,
+private fun SearchField(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    onClear: () -> Unit,
+    onSearch: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val scheme = MaterialTheme.colorScheme
+    val focusRequester = remember { FocusRequester() }
+    val shape = RoundedCornerShape(18.dp)
+    LaunchedEffect(Unit) { focusRequester.requestFocus() }
+
     Row(
         modifier = modifier
-            .fillMaxWidth()
-            .padding(top = 8.dp, bottom = 4.dp),
+            .heightIn(min = 48.dp)
+            .clip(shape)
+            .background(scheme.surface)
+            .border(0.5.dp, scheme.outline.copy(alpha = 0.35f), shape)
+            .padding(start = 14.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = EmeraldPrimary,
-            modifier = Modifier.size(16.dp)
+        Icon(Icons.Default.Search, contentDescription = null, tint = scheme.primary, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(10.dp))
+        BasicTextField(
+            value = query,
+            onValueChange = onQueryChange,
+            singleLine = true,
+            textStyle = MaterialTheme.typography.bodyLarge.copy(color = scheme.onSurface),
+            cursorBrush = SolidColor(scheme.primary),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { onSearch() }),
+            modifier = Modifier
+                .weight(1f)
+                .focusRequester(focusRequester)
+                .testTag("search_input_field"),
+            decorationBox = { inner ->
+                Box(contentAlignment = Alignment.CenterStart) {
+                    if (query.isEmpty()) {
+                        Text(
+                            text = "Search transactions, accounts, bills",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = scheme.onSurfaceVariant.copy(alpha = 0.7f),
+                            maxLines = 1
+                        )
+                    }
+                    inner()
+                }
+            }
         )
-        Spacer(modifier = Modifier.width(6.dp))
-        Text(
-            text = "$title ($count)",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+        if (query.isNotEmpty()) {
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .pressable(pressedScale = 0.9f, onClick = onClear)
+                    .testTag("search_clear_button"),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    Modifier.size(20.dp).clip(CircleShape).background(scheme.onSurfaceVariant.copy(alpha = 0.35f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Default.Clear, contentDescription = "Clear", tint = scheme.surface, modifier = Modifier.size(13.dp))
+                }
+            }
+        } else {
+            Spacer(Modifier.width(10.dp))
+        }
     }
 }
+
+@Composable
+private fun ResultHeader(title: String, count: Int) {
+    Text(
+        text = "$title  ·  $count",
+        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(start = 38.dp, top = 24.dp, bottom = 5.dp)
+    )
+}
+
+private fun titleCase(raw: String): String =
+    raw.replace("_", " ").lowercase().replaceFirstChar { it.uppercase() }
+
+@Composable
+private fun AmountText(text: String, color: Color = MaterialTheme.colorScheme.onSurface) {
+    Text(text = text, style = financialAmountStyle(fontSize = 16.sp), color = color, maxLines = 1)
+}
+
+// -----------------------------------------------------------------------------
+// Result rows (public names kept)
+// -----------------------------------------------------------------------------
 
 @Composable
 fun AccountSearchResultItem(
     account: Account,
     currencySymbol: String,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    showDivider: Boolean = true
 ) {
-    FlowlyCard(
-        modifier = modifier
-            .fillMaxWidth()
-            .clickable { onClick() }
-            .testTag("account_search_item_${account.id}")
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Surface(
-                    shape = CircleShape,
-                    color = try {
-                        Color(android.graphics.Color.parseColor(account.colorHex)).copy(alpha = 0.15f)
-                    } catch (e: Exception) {
-                        EmeraldPrimary.copy(alpha = 0.15f)
-                    },
-                    modifier = Modifier.size(40.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = CategoryIconHelper.getIconByName(account.iconName),
-                            contentDescription = null,
-                            tint = try {
-                                Color(android.graphics.Color.parseColor(account.colorHex))
-                            } catch (e: Exception) {
-                                EmeraldPrimary
-                            },
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                }
-                Spacer(modifier = Modifier.width(12.dp))
-                Column {
-                    Text(
-                        text = account.name,
-                        style = MaterialTheme.typography.bodyLarge,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        text = account.type.name,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-
-            Text(
-                text = CurrencyFormatter.format(account.balance, currencySymbol),
-                style = MaterialTheme.typography.titleMedium.asAmount(),
-                fontWeight = FontWeight.Bold,
-                color = if (account.balance >= 0) EmeraldPrimary else ExpenseRed
+    PremiumRow(
+        title = account.name,
+        subtitle = titleCase(account.type.name),
+        icon = CategoryIconHelper.getIconByName(account.iconName),
+        showDivider = showDivider,
+        showChevron = false,
+        onClick = onClick,
+        modifier = modifier.testTag("account_search_item_${account.id}"),
+        trailing = {
+            AmountText(
+                CurrencyFormatter.format(account.balance, currencySymbol),
+                if (account.balance >= 0) MaterialTheme.colorScheme.onSurface else ExpenseRed
             )
         }
-    }
+    )
 }
 
 @Composable
 fun CategorySearchResultItem(
     category: Category,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    showDivider: Boolean = true
 ) {
-    FlowlyCard(
-        modifier = modifier
-            .fillMaxWidth()
-            .testTag("category_search_item_${category.id}")
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Surface(
-                    shape = CircleShape,
-                    color = try {
-                        Color(android.graphics.Color.parseColor(category.colorHex)).copy(alpha = 0.15f)
-                    } catch (e: Exception) {
-                        EmeraldPrimary.copy(alpha = 0.15f)
-                    },
-                    modifier = Modifier.size(40.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = CategoryIconHelper.getIconByName(category.iconName),
-                            contentDescription = null,
-                            tint = try {
-                                Color(android.graphics.Color.parseColor(category.colorHex))
-                            } catch (e: Exception) {
-                                EmeraldPrimary
-                            },
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                }
-                Spacer(modifier = Modifier.width(12.dp))
-                Text(
-                    text = category.name,
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
-
-            Surface(
-                shape = RoundedCornerShape(8.dp),
-                color = if (category.type.name == "EXPENSE") ExpenseRed.copy(alpha = 0.12f) else IncomeGreen.copy(alpha = 0.12f)
-            ) {
-                Text(
-                    text = category.type.name,
-                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                    color = if (category.type.name == "EXPENSE") ExpenseRed else IncomeGreen,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                )
-            }
+    val expense = category.type.name == "EXPENSE"
+    PremiumRow(
+        title = category.name,
+        icon = CategoryIconHelper.getIconByName(category.iconName),
+        showDivider = showDivider,
+        modifier = modifier.testTag("category_search_item_${category.id}"),
+        trailing = {
+            StatusChip(
+                text = titleCase(category.type.name),
+                color = if (expense) ExpenseRed else IncomeGreen
+            )
         }
-    }
+    )
 }
 
 @Composable
@@ -676,58 +448,19 @@ fun RecurringSearchResultItem(
     item: RecurringDetail,
     currencySymbol: String,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    showDivider: Boolean = true
 ) {
-    FlowlyCard(
-        modifier = modifier
-            .fillMaxWidth()
-            .clickable { onClick() }
-            .testTag("recurring_search_item_${item.recurring.id}")
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Surface(
-                    shape = CircleShape,
-                    color = TransferCyan.copy(alpha = 0.15f),
-                    modifier = Modifier.size(40.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Default.SwapHoriz,
-                            contentDescription = null,
-                            tint = TransferCyan,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                }
-                Spacer(modifier = Modifier.width(12.dp))
-                Column {
-                    Text(
-                        text = item.recurring.name,
-                        style = MaterialTheme.typography.bodyLarge,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        text = "${item.recurring.frequency.name} • Due ${DateUtils.formatDate(item.recurring.nextExecutionDate)}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-
-            Text(
-                text = CurrencyFormatter.format(item.recurring.amount, currencySymbol),
-                style = MaterialTheme.typography.titleMedium.asAmount(),
-                fontWeight = FontWeight.Bold
-            )
-        }
-    }
+    PremiumRow(
+        title = item.recurring.name,
+        subtitle = "${titleCase(item.recurring.frequency.name)}  ·  Due ${DateUtils.formatDate(item.recurring.nextExecutionDate)}",
+        icon = Icons.Default.SwapHoriz,
+        showDivider = showDivider,
+        showChevron = false,
+        onClick = onClick,
+        modifier = modifier.testTag("recurring_search_item_${item.recurring.id}"),
+        trailing = { AmountText(CurrencyFormatter.format(item.recurring.amount, currencySymbol)) }
+    )
 }
 
 @Composable
@@ -735,63 +468,20 @@ fun GoalSearchResultItem(
     goal: GoalDetail,
     currencySymbol: String,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    showDivider: Boolean = true
 ) {
-    val pct = if (goal.goal.targetAmount > 0) {
-        ((goal.goal.currentAmount / goal.goal.targetAmount) * 100).toInt()
-    } else 0
-
-    FlowlyCard(
-        modifier = modifier
-            .fillMaxWidth()
-            .clickable { onClick() }
-            .testTag("goal_search_item_${goal.goal.id}")
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Surface(
-                    shape = CircleShape,
-                    color = EmeraldPrimary.copy(alpha = 0.15f),
-                    modifier = Modifier.size(40.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = CategoryIconHelper.getIconByName(goal.goal.iconName),
-                            contentDescription = null,
-                            tint = EmeraldPrimary,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                }
-                Spacer(modifier = Modifier.width(12.dp))
-                Column {
-                    Text(
-                        text = goal.goal.name,
-                        style = MaterialTheme.typography.bodyLarge,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        text = "$pct% of ${CurrencyFormatter.format(goal.goal.targetAmount, currencySymbol)}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-
-            Text(
-                text = CurrencyFormatter.format(goal.goal.currentAmount, currencySymbol),
-                style = MaterialTheme.typography.titleMedium.asAmount(),
-                fontWeight = FontWeight.Bold,
-                color = EmeraldPrimary
-            )
-        }
-    }
+    val pct = if (goal.goal.targetAmount > 0) ((goal.goal.currentAmount / goal.goal.targetAmount) * 100).toInt() else 0
+    PremiumRow(
+        title = goal.goal.name,
+        subtitle = "$pct% of ${CurrencyFormatter.format(goal.goal.targetAmount, currencySymbol)}",
+        icon = CategoryIconHelper.getIconByName(goal.goal.iconName),
+        showDivider = showDivider,
+        showChevron = false,
+        onClick = onClick,
+        modifier = modifier.testTag("goal_search_item_${goal.goal.id}"),
+        trailing = { AmountText(CurrencyFormatter.format(goal.goal.currentAmount, currencySymbol)) }
+    )
 }
 
 @Composable
@@ -799,59 +489,19 @@ fun CreditCardSearchResultItem(
     card: CreditCard,
     currencySymbol: String,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    showDivider: Boolean = true
 ) {
-    FlowlyCard(
-        modifier = modifier
-            .fillMaxWidth()
-            .clickable { onClick() }
-            .testTag("card_search_item_${card.id}")
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Surface(
-                    shape = CircleShape,
-                    color = ExpenseRed.copy(alpha = 0.15f),
-                    modifier = Modifier.size(40.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Default.CreditCard,
-                            contentDescription = null,
-                            tint = ExpenseRed,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                }
-                Spacer(modifier = Modifier.width(12.dp))
-                Column {
-                    Text(
-                        text = card.name,
-                        style = MaterialTheme.typography.bodyLarge,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        text = "${card.bankName} • ${card.cardNumberMasked}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-
-            Text(
-                text = CurrencyFormatter.format(card.outstandingBalance, currencySymbol),
-                style = MaterialTheme.typography.titleMedium.asAmount(),
-                fontWeight = FontWeight.Bold,
-                color = ExpenseRed
-            )
-        }
-    }
+    PremiumRow(
+        title = card.name,
+        subtitle = listOf(card.bankName, card.cardNumberMasked).filter { it.isNotBlank() }.joinToString("  ·  "),
+        icon = Icons.Default.CreditCard,
+        showDivider = showDivider,
+        showChevron = false,
+        onClick = onClick,
+        modifier = modifier.testTag("card_search_item_${card.id}"),
+        trailing = { AmountText(CurrencyFormatter.format(card.outstandingBalance, currencySymbol), ExpenseRed) }
+    )
 }
 
 @Composable
@@ -859,57 +509,17 @@ fun LoanSearchResultItem(
     loan: Loan,
     currencySymbol: String,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    showDivider: Boolean = true
 ) {
-    FlowlyCard(
-        modifier = modifier
-            .fillMaxWidth()
-            .clickable { onClick() }
-            .testTag("loan_search_item_${loan.id}")
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    modifier = Modifier.size(40.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Default.ReceiptLong,
-                            contentDescription = null,
-                            tint = EmeraldPrimary,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                }
-                Spacer(modifier = Modifier.width(12.dp))
-                Column {
-                    Text(
-                        text = loan.name,
-                        style = MaterialTheme.typography.bodyLarge,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        text = "${loan.lender} • ${loan.loanType.name}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-
-            Text(
-                text = CurrencyFormatter.format(loan.remainingBalance, currencySymbol),
-                style = MaterialTheme.typography.titleMedium.asAmount(),
-                fontWeight = FontWeight.Bold,
-                color = ExpenseRed
-            )
-        }
-    }
+    PremiumRow(
+        title = loan.name,
+        subtitle = "${loan.lender}  ·  ${titleCase(loan.loanType.name)}",
+        icon = Icons.Default.ReceiptLong,
+        showDivider = showDivider,
+        showChevron = false,
+        onClick = onClick,
+        modifier = modifier.testTag("loan_search_item_${loan.id}"),
+        trailing = { AmountText(CurrencyFormatter.format(loan.remainingBalance, currencySymbol), ExpenseRed) }
+    )
 }

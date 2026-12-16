@@ -1,10 +1,7 @@
 package com.example.feature.creditcards
 
-import androidx.compose.foundation.BorderStroke
-import com.example.ui.theme.asAmount
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -24,58 +22,72 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Payment
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.core.ui.AppleIconButton
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.core.ui.AccountChoiceChips
+import com.example.core.ui.EmptyState
+import com.example.core.ui.PremiumButton
+import com.example.core.ui.PremiumButtonStyle
+import com.example.core.ui.PremiumCard
+import com.example.core.ui.PremiumConfirmSheet
+import com.example.core.ui.PremiumField
+import com.example.core.ui.PremiumMenuItem
+import com.example.core.ui.PremiumOverflowMenu
+import com.example.core.ui.PremiumPillButton
+import com.example.core.ui.PremiumProgressBar
+import com.example.core.ui.PremiumSectionLabel
+import com.example.core.ui.PremiumSheet
+import com.example.core.ui.PremiumTitle
+import com.example.core.ui.PremiumTopBar
+import com.example.core.ui.SheetHeader
+import com.example.core.ui.StatusChip
+import com.example.core.ui.ordinalSuffix
+import com.example.core.ui.premiumEntrance
+import com.example.core.ui.utilisationColor
+import com.example.core.ui.utilisationLabel
 import com.example.core.util.CurrencyFormatter
 import com.example.domain.model.CreditCard
-import com.example.ui.theme.EmeraldPrimary
 import com.example.ui.theme.ExpenseRed
 import com.example.ui.theme.IncomeGreen
+import com.example.ui.theme.InterFamily
+import com.example.ui.theme.financialAmountStyle
+import com.example.ui.theme.heroBalanceStyle
+import com.example.ui.theme.pressable
 import java.util.Locale
+
+// =============================================================================
+// CREDIT CARDS (premium redesign)
+//   * an overview hero (debt, utilisation), then each card as a real card visual with its
+//     balance, limit, utilisation bar and a single Pay action
+//   * add / edit / pay in bottom sheets, delete in a confirm sheet
+// Balances, limits and the payment flow are unchanged: this file only presents them.
+// =============================================================================
+
+private fun parseCardColor(hex: String): Color = try {
+    Color(android.graphics.Color.parseColor(hex))
+} catch (e: Exception) {
+    Color(0xFF1E293B)
+}
 
 @Composable
 fun CreditCardsScreen(
@@ -83,164 +95,81 @@ fun CreditCardsScreen(
     onNavigateBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val uiState by viewModel.uiState.collectAsState()
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
-    Scaffold(
+    Box(
         modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
-            .statusBarsPadding(),
-        topBar = {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                AppleIconButton(
-                icon = Icons.AutoMirrored.Filled.ArrowBack,
-                contentDescription = "Back",
-                onClick = onNavigateBack,
-                modifier = Modifier.testTag("credit_cards_back_button")
-            )
-
-                Text(
-                    text = "Credit Cards",
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-
-                IconButton(
-                    onClick = { viewModel.openAddCardDialog() },
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(RoundedCornerShape(percent = 50))
-                        .background(EmeraldPrimary)
-                        .testTag("add_credit_card_button")
-                ) {
-                    Icon(
-                        Icons.Default.Add,
-                        contentDescription = "Add Card",
-                        tint = Color.White
-                    )
-                }
-            }
-        }
-    ) { innerPadding ->
+            .statusBarsPadding()
+            .testTag("credit_cards_screen")
+    ) {
         LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding),
-            contentPadding = PaddingValues(bottom = 60.dp)
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = 96.dp)
         ) {
-            // 1. Overview Summary Card
+            item {
+                PremiumTopBar(
+                    onBack = onNavigateBack,
+                    backTag = "credit_cards_back_button",
+                    action = {
+                        PremiumPillButton(
+                            text = "Add",
+                            icon = Icons.Default.Add,
+                            onClick = { viewModel.openAddCardDialog() },
+                            modifier = Modifier.testTag("add_credit_card_button")
+                        )
+                    }
+                )
+            }
+            item { PremiumTitle(title = "Credit cards", subtitle = "Limits, due dates and how much you are using") }
+
             if (uiState.cards.isNotEmpty()) {
                 item {
                     val totalLimit = uiState.cards.sumOf { it.creditLimit }
                     val totalBalance = uiState.cards.sumOf { it.outstandingBalance }
-                    val totalAvailable = (totalLimit - totalBalance).coerceAtLeast(0.0)
-                    val overallUtilization = if (totalLimit > 0) (totalBalance / totalLimit) * 100 else 0.0
-
                     CreditOverviewCard(
                         totalLimit = totalLimit,
                         totalOutstanding = totalBalance,
-                        totalAvailable = totalAvailable,
-                        utilization = overallUtilization,
+                        totalAvailable = (totalLimit - totalBalance).coerceAtLeast(0.0),
+                        utilization = if (totalLimit > 0) (totalBalance / totalLimit) * 100 else 0.0,
                         currency = uiState.currency,
                         modifier = Modifier
-                            .fillMaxWidth()
                             .padding(horizontal = 20.dp, vertical = 8.dp)
+                            .premiumEntrance(0)
                     )
                 }
-            }
-
-            // 2. Section Header
-            item {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "Your Cards",
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        text = "${uiState.cards.size} active",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-
-            // 3. Cards List or Empty
-            if (uiState.cards.isEmpty()) {
-                item {
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 20.dp, vertical = 20.dp),
-                        shape = RoundedCornerShape(20.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(32.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Icon(
-                                Icons.Default.CreditCard,
-                                contentDescription = null,
-                                tint = EmeraldPrimary,
-                                modifier = Modifier.size(48.dp)
-                            )
-                            Spacer(modifier = Modifier.height(14.dp))
-                            Text(
-                                text = "No Credit Cards Added",
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Text(
-                                text = "Track limits, dues, and keep your credit utilization in the green zone.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Spacer(modifier = Modifier.height(18.dp))
-                            Button(
-                                onClick = { viewModel.openAddCardDialog() },
-                                colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary, contentColor = Color.White),
-                                shape = RoundedCornerShape(12.dp)
-                            ) {
-                                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Add Credit Card", fontWeight = FontWeight.Bold)
-                            }
-                        }
-                    }
-                }
-            } else {
-                items(uiState.cards) { card ->
+                item { PremiumSectionLabel("Your cards  ·  ${uiState.cards.size}") }
+                items(uiState.cards, key = { it.id }) { card ->
                     CreditCardItem(
                         card = card,
                         onPayClick = { viewModel.openPaymentDialog(card) },
                         onEditClick = { viewModel.openEditCardDialog(card) },
                         onDeleteClick = { viewModel.requestDeleteCard(card) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 20.dp, vertical = 8.dp)
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
                     )
+                }
+            } else {
+                item {
+                    Column(Modifier.fillMaxWidth()) {
+                        EmptyState(
+                            title = "No credit cards yet",
+                            subtitle = "Add a card to track its limit, due date and utilisation.",
+                            icon = Icons.Default.CreditCard,
+                            modifier = Modifier.padding(top = 32.dp)
+                        )
+                        PremiumButton(
+                            text = "Add credit card",
+                            onClick = { viewModel.openAddCardDialog() },
+                            leadingIcon = Icons.Default.Add,
+                            modifier = Modifier.padding(horizontal = 40.dp)
+                        )
+                    }
                 }
             }
         }
     }
 
-    // Add / Edit Dialog
     if (uiState.showAddEditDialog) {
         AddEditCreditCardDialog(
             uiState = uiState,
@@ -258,7 +187,6 @@ fun CreditCardsScreen(
         )
     }
 
-    // Record Payment Dialog
     if (uiState.showPaymentDialog) {
         RecordCreditCardPaymentDialog(
             uiState = uiState,
@@ -270,35 +198,21 @@ fun CreditCardsScreen(
         )
     }
 
-    // Delete Confirmation Dialog
-    if (uiState.cardToDelete != null) {
-        AlertDialog(
-            onDismissRequest = { viewModel.dismissDeleteDialog() },
-            title = { Text("Delete Credit Card", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface) },
-            text = {
-                Text(
-                    "Are you sure you want to delete ${uiState.cardToDelete?.name}? Existing transactions associated with this card will remain.",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = { viewModel.confirmDeleteCard() },
-                    colors = ButtonDefaults.buttonColors(containerColor = ExpenseRed, contentColor = Color.White)
-                ) {
-                    Text("Delete", fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { viewModel.dismissDeleteDialog() }) {
-                    Text("Cancel", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            },
-            containerColor = MaterialTheme.colorScheme.surface,
-            shape = RoundedCornerShape(20.dp)
+    uiState.cardToDelete?.let { card ->
+        PremiumConfirmSheet(
+            title = "Delete ${card.name}?",
+            message = "The card is removed from Flowly. Transactions already recorded against it stay.",
+            confirmText = "Delete card",
+            icon = Icons.Default.Delete,
+            onConfirm = { viewModel.confirmDeleteCard() },
+            onDismiss = { viewModel.dismissDeleteDialog() }
         )
     }
 }
+
+// -----------------------------------------------------------------------------
+// Overview
+// -----------------------------------------------------------------------------
 
 @Composable
 fun CreditOverviewCard(
@@ -309,103 +223,118 @@ fun CreditOverviewCard(
     currency: String,
     modifier: Modifier = Modifier
 ) {
-    Card(
-        modifier = modifier.testTag("credit_overview_card"),
-        shape = RoundedCornerShape(24.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(22.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+    val util = utilisationColor(utilization)
+    PremiumCard(modifier = modifier.fillMaxWidth().testTag("credit_overview_card"), corner = 26.dp) {
+        Column(Modifier.fillMaxWidth().padding(22.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = "Total credit debt",
+                    "Total credit debt",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f)
                 )
-
-                // Utilization badge
-                val utilColor = when {
-                    utilization < 30.0 -> IncomeGreen
-                    utilization < 60.0 -> Color(0xFFF59E0B)
-                    else -> ExpenseRed
-                }
-                val utilText = when {
-                    utilization < 30.0 -> "Optimal (<30%)"
-                    utilization < 60.0 -> "Moderate"
-                    else -> "High (>60%)"
-                }
-
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(utilColor.copy(alpha = 0.15f))
-                        .padding(horizontal = 10.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(utilColor))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = "$utilText • ${String.format(Locale.getDefault(), "%.1f%%", utilization)}",
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                        color = utilColor
-                    )
-                }
+                StatusChip(
+                    text = "${utilisationLabel(utilization)}  ·  " + String.format(Locale.getDefault(), "%.0f%%", utilization),
+                    color = util
+                )
             }
-
-            Spacer(modifier = Modifier.height(10.dp))
-
+            Spacer(Modifier.height(8.dp))
             Text(
                 text = CurrencyFormatter.format(totalOutstanding, currency),
-                style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.ExtraBold, fontSize = 32.sp).asAmount(),
+                style = heroBalanceStyle(fontSize = 38.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.8).sp),
                 color = MaterialTheme.colorScheme.onSurface
             )
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            // Total Limit vs Available
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(IncomeGreen.copy(alpha = 0.08f))
-                        .padding(12.dp)
-                ) {
-                    Text("Available Credit", style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        CurrencyFormatter.format(totalAvailable, currency),
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold).asAmount(),
-                        color = IncomeGreen
-                    )
-                }
-
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
-                        .padding(12.dp)
-                ) {
-                    Text("Combined Limit", style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        CurrencyFormatter.format(totalLimit, currency),
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold).asAmount(),
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                }
+            Spacer(Modifier.height(16.dp))
+            PremiumProgressBar(progress = (utilization / 100.0).toFloat(), color = util, height = 8.dp)
+            Spacer(Modifier.height(18.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                OverviewFigure("Available", totalAvailable, currency, IncomeGreen, Modifier.weight(1f))
+                OverviewFigure("Combined limit", totalLimit, currency, MaterialTheme.colorScheme.onSurfaceVariant, Modifier.weight(1f))
             }
+        }
+    }
+}
+
+@Composable
+private fun OverviewFigure(label: String, amount: Double, currency: String, dot: Color, modifier: Modifier = Modifier) {
+    Column(modifier) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(7.dp).clip(CircleShape).background(dot))
+            Spacer(Modifier.width(7.dp))
+            Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = CurrencyFormatter.format(amount, currency),
+            style = financialAmountStyle(fontSize = 17.sp, fontWeight = FontWeight.Bold),
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1
+        )
+    }
+}
+
+// -----------------------------------------------------------------------------
+// Card
+// -----------------------------------------------------------------------------
+
+/** The card itself: solid gradient from the card's own colour, no transparency. */
+@Composable
+private fun CardVisual(card: CreditCard, modifier: Modifier = Modifier) {
+    val base = parseCardColor(card.cardColorHex)
+    val shape = RoundedCornerShape(20.dp)
+    val soft = Color(0xFFD1D1D6)
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .aspectRatio(1.586f)
+            .clip(shape)
+            .background(Brush.linearGradient(listOf(base, lerp(base, Color.Black, 0.5f))))
+            .padding(20.dp)
+    ) {
+        Row(Modifier.fillMaxWidth().align(Alignment.TopStart), verticalAlignment = Alignment.Top) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = card.bankName.uppercase(),
+                    style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.2.sp),
+                    color = soft,
+                    maxLines = 1
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = card.name,
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = Color.White,
+                    maxLines = 1
+                )
+            }
+            // Chip
+            Box(
+                Modifier
+                    .size(width = 36.dp, height = 26.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(Color(0xFFD9B66C))
+                    .border(0.5.dp, Color(0xFFF1DDA8), RoundedCornerShape(6.dp))
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth().align(Alignment.BottomStart),
+            verticalAlignment = Alignment.Bottom
+        ) {
+            Text(
+                text = card.cardNumberMasked,
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontWeight = FontWeight.Medium,
+                    fontFamily = InterFamily,
+                    letterSpacing = 2.sp
+                ),
+                color = Color.White,
+                modifier = Modifier.weight(1f)
+            )
+            Text(
+                text = "Due ${card.paymentDueDay}${ordinalSuffix(card.paymentDueDay)}",
+                style = MaterialTheme.typography.labelMedium,
+                color = soft
+            )
         }
     }
 }
@@ -418,233 +347,71 @@ fun CreditCardItem(
     onDeleteClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var menuExpanded by remember { mutableStateOf(false) }
-
-    val baseColor = try {
-        Color(android.graphics.Color.parseColor(card.cardColorHex))
-    } catch (e: Exception) {
-        Color(0xFF1E293B)
-    }
-
-    val utilPercent = card.utilizationPercentage
-    val utilColor = when {
-        utilPercent < 30.0 -> IncomeGreen
-        utilPercent < 60.0 -> Color(0xFFF59E0B)
-        else -> ExpenseRed
-    }
-
-    Card(
-        modifier = modifier.testTag("credit_card_item_${card.id}"),
-        shape = RoundedCornerShape(22.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-    ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            // Visual Card Header
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(
-                        Brush.linearGradient(
-                            colors = listOf(baseColor, baseColor.copy(alpha = 0.75f), Color(0xFF0F172A))
-                        )
-                    )
-                    .padding(20.dp)
-            ) {
-                Column {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column {
-                            Text(
-                                text = card.bankName.uppercase(),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = Color.White.copy(alpha = 0.7f)
-                            )
-                            Text(
-                                text = card.name,
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                color = Color.White
-                            )
-                        }
-
-                        // EMV Chip Simulation
-                        Box(
-                            modifier = Modifier
-                                .size(width = 34.dp, height = 24.dp)
-                                .clip(RoundedCornerShape(5.dp))
-                                .background(Color(0xFFD97706).copy(alpha = 0.85f))
-                                .border(BorderStroke(0.5.dp, Color(0xFFFDE68A)), RoundedCornerShape(5.dp))
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(24.dp))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.Bottom
-                    ) {
-                        Text(
-                            text = card.cardNumberMasked,
-                            style = MaterialTheme.typography.titleMedium.copy(
-                                fontWeight = FontWeight.SemiBold,
-                                fontFamily = com.example.ui.theme.InterFamily,
-                                letterSpacing = 2.sp
-                            ),
-                            color = Color.White.copy(alpha = 0.9f)
-                        )
-
-                        Text(
-                            text = "DUE: ${card.paymentDueDay}TH",
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                            color = Color.White.copy(alpha = 0.75f)
-                        )
-                    }
-                }
-            }
-
-            // Card Balance Details & Utilization Bar
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(18.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column {
-                        Text(
-                            text = "Outstanding Balance",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+    val util = card.utilizationPercentage
+    val utilColor = utilisationColor(util)
+    PremiumCard(modifier = modifier.fillMaxWidth().testTag("credit_card_item_${card.id}"), corner = 28.dp) {
+        Column(Modifier.fillMaxWidth().padding(12.dp)) {
+            CardVisual(card)
+            Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 14.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Outstanding", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text(
                             text = CurrencyFormatter.format(card.outstandingBalance, card.currency),
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold).asAmount(),
+                            style = financialAmountStyle(fontSize = 22.sp, fontWeight = FontWeight.Bold),
                             color = if (card.outstandingBalance > 0) ExpenseRed else MaterialTheme.colorScheme.onSurface
                         )
                     }
-
                     Column(horizontalAlignment = Alignment.End) {
-                        Text(
-                            text = "Available Limit",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        Text("Available", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text(
                             text = CurrencyFormatter.format(card.availableCredit, card.currency),
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold).asAmount(),
+                            style = financialAmountStyle(fontSize = 16.sp, fontWeight = FontWeight.SemiBold),
                             color = IncomeGreen
                         )
                     }
                 }
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                // Utilization Progress Bar
-                val progress = (utilPercent / 100.0).toFloat().coerceIn(0f, 1f)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(6.dp)
-                        .clip(RoundedCornerShape(3.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant)
-                ) {
-                    if (progress > 0f) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth(progress)
-                                .height(6.dp)
-                                .background(utilColor)
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(6.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
+                Spacer(Modifier.height(14.dp))
+                PremiumProgressBar(progress = (util / 100.0).toFloat(), color = utilColor)
+                Spacer(Modifier.height(6.dp))
+                Row(Modifier.fillMaxWidth()) {
                     Text(
-                        text = "Limit: ${CurrencyFormatter.format(card.creditLimit, card.currency)}",
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        text = "Limit ${CurrencyFormatter.format(card.creditLimit, card.currency)}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f)
                     )
                     Text(
-                        text = "${String.format(Locale.getDefault(), "%.1f%%", utilPercent)} used",
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, fontSize = 10.5.sp),
+                        text = String.format(Locale.getDefault(), "%.0f%% used", util),
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                         color = utilColor
                     )
                 }
-
-                Spacer(modifier = Modifier.height(14.dp))
-
-                // Action Buttons
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Button(
+                Spacer(Modifier.height(14.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    PremiumButton(
+                        text = "Pay card bill",
                         onClick = onPayClick,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = EmeraldPrimary,
-                            contentColor = Color.White
-                        ),
-                        shape = RoundedCornerShape(12.dp),
+                        style = PremiumButtonStyle.Tinted,
+                        leadingIcon = Icons.Default.Payment,
                         modifier = Modifier.weight(1f).testTag("pay_card_button_${card.id}")
-                    ) {
-                        Icon(Icons.Default.Payment, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Pay Card Bill", fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                    }
-
-                    Spacer(modifier = Modifier.width(8.dp))
-
-                    Box {
-                        IconButton(
-                            onClick = { menuExpanded = true },
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(MaterialTheme.colorScheme.surfaceVariant)
-                        ) {
-                            Icon(Icons.Default.MoreVert, contentDescription = "Options", tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-
-                        DropdownMenu(
-                            expanded = menuExpanded,
-                            onDismissRequest = { menuExpanded = false },
-                            modifier = Modifier.background(MaterialTheme.colorScheme.surface)
-                        ) {
-                            DropdownMenuItem(
-                                text = { Text("Edit Details", color = MaterialTheme.colorScheme.onSurface) },
-                                onClick = {
-                                    menuExpanded = false
-                                    onEditClick()
-                                },
-                                leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Delete Card", color = ExpenseRed) },
-                                onClick = {
-                                    menuExpanded = false
-                                    onDeleteClick()
-                                },
-                                leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null, tint = ExpenseRed) }
-                            )
-                        }
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    PremiumOverflowMenu(contentDescription = "Options for ${card.name}") { dismiss ->
+                        PremiumMenuItem("Edit details", Icons.Default.Edit, onClick = { dismiss(); onEditClick() })
+                        PremiumMenuItem("Delete card", Icons.Default.Delete, danger = true, onClick = { dismiss(); onDeleteClick() })
                     }
                 }
             }
         }
     }
 }
+
+// -----------------------------------------------------------------------------
+// Sheets
+// -----------------------------------------------------------------------------
+
+private val cardColorChoices = listOf("#1E293B", "#065F46", "#1E3A8A", "#4C1D95", "#831843", "#7C2D12", "#0F172A")
 
 @Composable
 fun AddEditCreditCardDialog(
@@ -662,176 +429,121 @@ fun AddEditCreditCardDialog(
     onColorSelect: (String) -> Unit
 ) {
     val isEditing = uiState.editingCard != null
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Text(
-                text = if (isEditing) "Edit Credit Card" else "Add Credit Card",
-                style = MaterialTheme.typography.headlineMedium,
-                color = MaterialTheme.colorScheme.onSurface
+    val error = uiState.errorMessage
+    PremiumSheet(onDismiss = onDismiss) {
+        SheetHeader(
+            title = if (isEditing) "Edit card" else "New card",
+            subtitle = "Only the last four digits are kept."
+        )
+        PremiumField(
+            label = "Card name",
+            value = uiState.nameInput,
+            onValueChange = onNameChange,
+            placeholder = "e.g. Regalia Gold",
+            isError = error != null && uiState.nameInput.isBlank(),
+            modifier = Modifier.testTag("card_name_input")
+        )
+        Spacer(Modifier.height(12.dp))
+        PremiumField(
+            label = "Bank or issuer",
+            value = uiState.bankInput,
+            onValueChange = onBankChange,
+            placeholder = "e.g. HDFC",
+            modifier = Modifier.testTag("card_bank_input")
+        )
+        Spacer(Modifier.height(12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            PremiumField(
+                label = "Last 4 digits",
+                value = uiState.last4Input,
+                onValueChange = onLast4Change,
+                placeholder = "1234",
+                keyboardType = KeyboardType.Number,
+                containerModifier = Modifier.weight(1f),
+                modifier = Modifier.testTag("card_last4_input")
             )
-        },
-        text = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                OutlinedTextField(
-                    value = uiState.nameInput,
-                    onValueChange = onNameChange,
-                    label = { Text("Card Name (e.g. Regalia Gold)") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = EmeraldPrimary,
-                        unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
-                    ),
-                    modifier = Modifier.fillMaxWidth().testTag("card_name_input")
-                )
-
-                OutlinedTextField(
-                    value = uiState.bankInput,
-                    onValueChange = onBankChange,
-                    label = { Text("Bank / Issuer Name (e.g. HDFC)") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = EmeraldPrimary,
-                        unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
-                    ),
-                    modifier = Modifier.fillMaxWidth().testTag("card_bank_input")
-                )
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    OutlinedTextField(
-                        value = uiState.last4Input,
-                        onValueChange = onLast4Change,
-                        label = { Text("Last 4 Digits") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = EmeraldPrimary,
-                            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
-                        ),
-                        modifier = Modifier.weight(1f).testTag("card_last4_input")
-                    )
-
-                    OutlinedTextField(
-                        value = uiState.limitInput,
-                        onValueChange = onLimitChange,
-                        label = { Text("Limit (${uiState.currency})") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = EmeraldPrimary,
-                            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
-                        ),
-                        modifier = Modifier.weight(1f).testTag("card_limit_input")
-                    )
-                }
-
-                OutlinedTextField(
-                    value = uiState.balanceInput,
-                    onValueChange = onBalanceChange,
-                    label = { Text("Current Outstanding Balance (${uiState.currency})") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = EmeraldPrimary,
-                        unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
-                    ),
-                    modifier = Modifier.fillMaxWidth().testTag("card_balance_input")
-                )
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    OutlinedTextField(
-                        value = uiState.billingCycleInput,
-                        onValueChange = onCycleChange,
-                        label = { Text("Cycle Day (1-31)") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = EmeraldPrimary,
-                            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
-                        ),
-                        modifier = Modifier.weight(1f)
-                    )
-
-                    OutlinedTextField(
-                        value = uiState.dueDayInput,
-                        onValueChange = onDueChange,
-                        label = { Text("Due Day (1-31)") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = EmeraldPrimary,
-                            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
-                        ),
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-
-                // Card Color Preset Picker
-                Text("Card Theme Color", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurface)
-                val cardColors = listOf("#1E293B", "#065F46", "#1E3A8A", "#4C1D95", "#831843", "#7C2D12", "#0F172A")
-                Row(
+            PremiumField(
+                label = "Limit",
+                value = uiState.limitInput,
+                onValueChange = onLimitChange,
+                placeholder = "0",
+                keyboardType = KeyboardType.Decimal,
+                prefix = uiState.currency,
+                isError = error != null && (uiState.limitInput.toDoubleOrNull() ?: 0.0) <= 0.0,
+                containerModifier = Modifier.weight(1f),
+                modifier = Modifier.testTag("card_limit_input")
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+        PremiumField(
+            label = "Outstanding balance",
+            value = uiState.balanceInput,
+            onValueChange = onBalanceChange,
+            placeholder = "0.00",
+            keyboardType = KeyboardType.Decimal,
+            prefix = uiState.currency,
+            modifier = Modifier.testTag("card_balance_input")
+        )
+        Spacer(Modifier.height(12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            PremiumField(
+                label = "Cycle day (1-31)",
+                value = uiState.billingCycleInput,
+                onValueChange = onCycleChange,
+                keyboardType = KeyboardType.Number,
+                containerModifier = Modifier.weight(1f),
+                modifier = Modifier.testTag("card_cycle_input")
+            )
+            PremiumField(
+                label = "Due day (1-31)",
+                value = uiState.dueDayInput,
+                onValueChange = onDueChange,
+                keyboardType = KeyboardType.Number,
+                containerModifier = Modifier.weight(1f),
+                modifier = Modifier.testTag("card_due_input")
+            )
+        }
+        Text(
+            text = "Card colour",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 4.dp, top = 16.dp, bottom = 8.dp)
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            cardColorChoices.forEach { hex ->
+                val selected = uiState.cardColorHex.equals(hex, ignoreCase = true)
+                Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    cardColors.forEach { hex ->
-                        val color = Color(android.graphics.Color.parseColor(hex))
-                        val isSelected = uiState.cardColorHex.equals(hex, ignoreCase = true)
-                        Box(
-                            modifier = Modifier
-                                .size(36.dp)
-                                .clip(CircleShape)
-                                .background(color)
-                                .border(
-                                    BorderStroke(if (isSelected) 3.dp else 1.dp, if (isSelected) EmeraldPrimary else Color.Transparent),
-                                    CircleShape
-                                )
-                                .clickable { onColorSelect(hex) }
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .border(
+                            width = if (selected) 2.5.dp else 0.dp,
+                            color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                            shape = CircleShape
                         )
-                    }
-                }
-
-                if (uiState.errorMessage != null) {
-                    Text(
-                        text = uiState.errorMessage ?: "",
-                        color = ExpenseRed,
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                }
+                        .padding(4.dp)
+                        .clip(CircleShape)
+                        .background(parseCardColor(hex))
+                        .pressable(pressedScale = 0.92f, onClick = { onColorSelect(hex) })
+                        .testTag("card_color_$hex")
+                )
             }
-        },
-        confirmButton = {
-            Button(
-                onClick = onSave,
-                colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary, contentColor = Color.White),
-                modifier = Modifier.testTag("save_credit_card_button")
-            ) {
-                Text("Save Card", fontWeight = FontWeight.Bold)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Cancel", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        },
-        containerColor = MaterialTheme.colorScheme.surface,
-        shape = RoundedCornerShape(20.dp)
-    )
+        }
+        if (error != null) {
+            Text(
+                text = error,
+                color = ExpenseRed,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(start = 4.dp, top = 10.dp)
+            )
+        }
+        Spacer(Modifier.height(18.dp))
+        PremiumButton(text = "Save", onClick = onSave, modifier = Modifier.testTag("save_credit_card_button"))
+        PremiumButton(text = "Cancel", onClick = onDismiss, style = PremiumButtonStyle.Plain)
+    }
 }
 
 @Composable
@@ -844,103 +556,51 @@ fun RecordCreditCardPaymentDialog(
     onNoteChange: (String) -> Unit
 ) {
     val card = uiState.payingCard ?: return
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
+    val error = uiState.errorMessage
+    PremiumSheet(onDismiss = onDismiss) {
+        SheetHeader(
+            title = "Pay ${card.name}",
+            subtitle = "Outstanding ${CurrencyFormatter.format(card.outstandingBalance, card.currency)}"
+        )
+        PremiumField(
+            label = "Amount",
+            value = uiState.paymentAmountInput,
+            onValueChange = onAmountChange,
+            placeholder = "0.00",
+            keyboardType = KeyboardType.Decimal,
+            prefix = card.currency,
+            large = true,
+            isError = error != null && (uiState.paymentAmountInput.toDoubleOrNull() ?: 0.0) <= 0.0,
+            modifier = Modifier.testTag("payment_amount_input")
+        )
+        Text(
+            text = "Pay from",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 4.dp, top = 16.dp, bottom = 8.dp)
+        )
+        AccountChoiceChips(
+            accounts = uiState.accounts,
+            selectedId = uiState.paymentSourceAccountId,
+            currency = uiState.currency,
+            onSelect = onAccountSelect
+        )
+        Spacer(Modifier.height(12.dp))
+        PremiumField(
+            label = "Note",
+            value = uiState.paymentNoteInput,
+            onValueChange = onNoteChange
+        )
+        if (error != null) {
             Text(
-                text = "Pay ${card.name}",
-                style = MaterialTheme.typography.headlineMedium,
-                color = MaterialTheme.colorScheme.onSurface
+                text = error,
+                color = ExpenseRed,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(start = 4.dp, top = 10.dp)
             )
-        },
-        text = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Text(
-                    text = "Current outstanding: ${CurrencyFormatter.format(card.outstandingBalance, card.currency)}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-
-                OutlinedTextField(
-                    value = uiState.paymentAmountInput,
-                    onValueChange = onAmountChange,
-                    label = { Text("Payment Amount (${card.currency})") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = EmeraldPrimary,
-                        unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
-                    ),
-                    modifier = Modifier.fillMaxWidth().testTag("payment_amount_input")
-                )
-
-                Text("Pay From Bank Account", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurface)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    uiState.accounts.forEach { acc ->
-                        val isSelected = uiState.paymentSourceAccountId == acc.id
-                        FilterChip(
-                            selected = isSelected,
-                            onClick = { onAccountSelect(acc.id) },
-                            label = { Text("${acc.name} (${CurrencyFormatter.format(acc.balance, uiState.currency)})", fontSize = 11.5.sp) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = EmeraldPrimary,
-                                selectedLabelColor = Color.White,
-                                containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                                labelColor = MaterialTheme.colorScheme.onSurfaceVariant
-                            ),
-                            border = BorderStroke(1.dp, if (isSelected) EmeraldPrimary else MaterialTheme.colorScheme.outlineVariant),
-                            shape = RoundedCornerShape(10.dp)
-                        )
-                    }
-                }
-
-                OutlinedTextField(
-                    value = uiState.paymentNoteInput,
-                    onValueChange = onNoteChange,
-                    label = { Text("Note / Reference") },
-                    singleLine = true,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = EmeraldPrimary,
-                        unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
-                    ),
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                if (uiState.errorMessage != null) {
-                    Text(
-                        text = uiState.errorMessage ?: "",
-                        color = ExpenseRed,
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                }
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = onConfirm,
-                colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary, contentColor = Color.White),
-                modifier = Modifier.testTag("confirm_payment_button")
-            ) {
-                Text("Confirm Payment", fontWeight = FontWeight.Bold)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Cancel", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        },
-        containerColor = MaterialTheme.colorScheme.surface,
-        shape = RoundedCornerShape(20.dp)
-    )
+        }
+        Spacer(Modifier.height(18.dp))
+        PremiumButton(text = "Confirm payment", onClick = onConfirm, modifier = Modifier.testTag("confirm_payment_button"))
+        PremiumButton(text = "Cancel", onClick = onDismiss, style = PremiumButtonStyle.Plain)
+    }
 }
