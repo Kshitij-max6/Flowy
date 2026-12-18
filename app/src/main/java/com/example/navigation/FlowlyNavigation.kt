@@ -7,6 +7,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -639,91 +640,87 @@ fun FlowlyBottomBar(
     onNavigate: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val scheme = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(32.dp)
     Row(
         modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
+            .padding(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // Five equal slots, all built the same way:
+        // Solid floating pill with a hairline border (no shadow, no blur):
         // Home | History | Add | Analytics | Settings.
-        Surface(
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(68.dp)
-                .shadow(
-                    elevation = 10.dp,
-                    shape = RoundedCornerShape(34.dp),
-                    ambientColor = Color.Black.copy(alpha = 0.10f),
-                    spotColor = Color.Black.copy(alpha = 0.14f)
-                ),
-            shape = RoundedCornerShape(34.dp),
-            color = MaterialTheme.colorScheme.surface,
-            border = androidx.compose.foundation.BorderStroke(
-                0.5.dp,
-                MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)
-            )
+                .height(62.dp)
+                .clip(shape)
+                .background(scheme.surface)
+                .border(0.5.dp, scheme.outline.copy(alpha = 0.45f), shape)
+                .padding(horizontal = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                modifier = Modifier.fillMaxSize().padding(horizontal = 6.dp),
-                verticalAlignment = Alignment.CenterVertically
+            BottomNavTab(
+                selected = currentRoute == Screen.Home.route,
+                label = "Home",
+                selectedIcon = Icons.Default.Home,
+                unselectedIcon = Icons.Outlined.Home,
+                onClick = { onNavigate(Screen.Home.route) },
+                testTag = "nav_home",
+                modifier = Modifier.weight(1f)
+            )
+            BottomNavTab(
+                selected = currentRoute == Screen.Transactions.route,
+                label = "History",
+                selectedIcon = Icons.Default.ReceiptLong,
+                unselectedIcon = Icons.Outlined.ReceiptLong,
+                onClick = { onNavigate(Screen.Transactions.route) },
+                testTag = "nav_transactions",
+                modifier = Modifier.weight(1f)
+            )
+            // Add is an action, not a destination: a solid accent button that never shows a
+            // selected state.
+            Box(
+                modifier = Modifier
+                    .padding(horizontal = 4.dp)
+                    .size(46.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(scheme.primary)
+                    .pressable(pressedScale = 0.92f, role = Role.Button, onClick = { onNavigate("add_action") })
+                    .testTag("nav_add_button"),
+                contentAlignment = Alignment.Center
             ) {
-                BottomNavTab(
-                    selected = currentRoute == Screen.Home.route,
-                    label = "Home",
-                    selectedIcon = Icons.Default.Home,
-                    unselectedIcon = Icons.Outlined.Home,
-                    onClick = { onNavigate(Screen.Home.route) },
-                    testTag = "nav_home",
-                    modifier = Modifier.weight(1f)
-                )
-                BottomNavTab(
-                    selected = currentRoute == Screen.Transactions.route,
-                    label = "History",
-                    selectedIcon = Icons.Default.ReceiptLong,
-                    unselectedIcon = Icons.Outlined.ReceiptLong,
-                    onClick = { onNavigate(Screen.Transactions.route) },
-                    testTag = "nav_transactions",
-                    modifier = Modifier.weight(1f)
-                )
-                // Add: same size, icon and label layout as the other tabs. It is an
-                // action rather than a destination, so it never shows a selected
-                // state and is always drawn in the accent colour.
-                BottomNavTab(
-                    selected = false,
-                    label = "Add",
-                    selectedIcon = Icons.Default.AddCircle,
-                    unselectedIcon = Icons.Default.AddCircle,
-                    onClick = { onNavigate("add_action") },
-                    testTag = "nav_add_button",
-                    modifier = Modifier.weight(1f),
-                    alwaysAccent = true,
-                    contentDescription = "Add Transaction"
-                )
-                BottomNavTab(
-                    selected = currentRoute == Screen.Analytics.route,
-                    label = "Analytics",
-                    selectedIcon = Icons.Default.Insights,
-                    unselectedIcon = Icons.Outlined.Insights,
-                    onClick = { onNavigate(Screen.Analytics.route) },
-                    testTag = "nav_analytics",
-                    modifier = Modifier.weight(1f)
-                )
-                BottomNavTab(
-                    selected = currentRoute == Screen.More.route,
-                    label = "Settings",
-                    selectedIcon = Icons.Default.Settings,
-                    unselectedIcon = Icons.Outlined.Settings,
-                    onClick = { onNavigate(Screen.More.route) },
-                    testTag = "nav_more",
-                    modifier = Modifier.weight(1f)
+                Icon(
+                    imageVector = Icons.Default.Add,
+                    contentDescription = "Add Transaction",
+                    tint = scheme.onPrimary,
+                    modifier = Modifier.size(24.dp)
                 )
             }
+            BottomNavTab(
+                selected = currentRoute == Screen.Analytics.route,
+                label = "Analytics",
+                selectedIcon = Icons.Default.Insights,
+                unselectedIcon = Icons.Outlined.Insights,
+                onClick = { onNavigate(Screen.Analytics.route) },
+                testTag = "nav_analytics",
+                modifier = Modifier.weight(1f)
+            )
+            BottomNavTab(
+                selected = currentRoute == Screen.More.route,
+                label = "Settings",
+                selectedIcon = Icons.Default.Settings,
+                unselectedIcon = Icons.Outlined.Settings,
+                onClick = { onNavigate(Screen.More.route) },
+                testTag = "nav_more",
+                modifier = Modifier.weight(1f)
+            )
         }
     }
 }
 
+/** A tab: the icon sits in a soft capsule that fills with the accent tint when selected. */
 @Composable
 fun BottomNavTab(
     selected: Boolean,
@@ -736,31 +733,47 @@ fun BottomNavTab(
     alwaysAccent: Boolean = false,
     contentDescription: String? = null
 ) {
+    val scheme = MaterialTheme.colorScheme
+    val active = selected || alwaysAccent
     val tint by animateColorAsState(
-        targetValue = if (selected || alwaysAccent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+        targetValue = if (active) scheme.primary else scheme.onSurfaceVariant,
         animationSpec = FlowlyMotion.quick(),
         label = "tabTint"
+    )
+    val capsule by animateColorAsState(
+        targetValue = if (selected) scheme.primary.copy(alpha = 0.16f) else Color.Transparent,
+        animationSpec = FlowlyMotion.quick(),
+        label = "tabCapsule"
     )
 
     Column(
         modifier = modifier
             .fillMaxHeight()
-            .pressable(pressedScale = 0.94f, pressedAlpha = 0.7f, role = Role.Tab, onClick = onClick)
+            .pressable(pressedScale = 0.95f, pressedAlpha = 0.75f, role = Role.Tab, onClick = onClick)
             .semantics { this.selected = selected }
             .testTag(testTag),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Icon(
-            imageVector = if (selected) selectedIcon else unselectedIcon,
-            contentDescription = contentDescription ?: label,
-            tint = tint,
-            modifier = Modifier.size(24.dp)
-        )
-        Spacer(modifier = Modifier.height(3.dp))
+        Box(
+            modifier = Modifier
+                .size(width = 50.dp, height = 28.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(capsule),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = if (selected) selectedIcon else unselectedIcon,
+                contentDescription = contentDescription ?: label,
+                tint = tint,
+                modifier = Modifier.size(22.dp)
+            )
+        }
+        Spacer(modifier = Modifier.height(2.dp))
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall.copy(
+                fontSize = 10.5.sp,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
             ),
             color = tint,
