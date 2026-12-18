@@ -134,9 +134,9 @@ fun TransactionsScreen(
                         Text(
                             text = "Transactions",
                             style = MaterialTheme.typography.titleLarge.copy(
-                                fontSize = 22.sp,
-                                fontWeight = FontWeight.Medium,
-                                letterSpacing = (-0.3).sp
+                                fontSize = 26.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                letterSpacing = (-0.4).sp
                             ),
                             color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1
@@ -149,14 +149,14 @@ fun TransactionsScreen(
                                 if (uiState.totalIncome > 0) {
                                     Text(
                                         text = "+" + CurrencyFormatter.format(uiState.totalIncome, currency),
-                                        style = financialAmountStyle(fontSize = 12.5.sp, fontWeight = FontWeight.Medium),
+                                        style = financialAmountStyle(fontSize = 13.sp, fontWeight = FontWeight.Medium),
                                         color = IncomeGreen
                                     )
                                 }
                                 if (uiState.totalExpense > 0) {
                                     Text(
                                         text = "\u2212" + CurrencyFormatter.format(uiState.totalExpense, currency),
-                                        style = financialAmountStyle(fontSize = 12.5.sp, fontWeight = FontWeight.Medium),
+                                        style = financialAmountStyle(fontSize = 13.sp, fontWeight = FontWeight.Medium),
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
@@ -397,40 +397,55 @@ private fun DayCard(
     currency: String,
     onClick: (TransactionDetail) -> Unit
 ) {
-    val scheme = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(20.dp)
     Column(Modifier.fillMaxWidth()) {
         Text(
             text = day,
-            style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, fontWeight = FontWeight.Medium),
-            color = scheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(start = 24.dp, top = 14.dp, bottom = 6.dp)
         )
-        Column(
-            modifier = Modifier
-                .padding(horizontal = 16.dp)
-                .fillMaxWidth()
-                .clip(shape)
-                .background(scheme.surface)
-                .border(0.5.dp, scheme.outline.copy(alpha = 0.35f), shape)
-        ) {
-            items.forEachIndexed { index, item ->
-                if (index > 0) {
-                    HorizontalDivider(
-                        modifier = Modifier.padding(start = 59.dp),
-                        thickness = 0.5.dp,
-                        color = scheme.outlineVariant
-                    )
-                }
-                HistoryRow(item = item, currency = currency, onClick = { onClick(item) })
+        TransactionRowsCard(
+            items = items,
+            currency = currency,
+            onClick = onClick,
+            modifier = Modifier.padding(horizontal = 16.dp)
+        )
+    }
+}
+
+/** A rounded card of transaction rows with inset dividers (used by History and Home). */
+@Composable
+internal fun TransactionRowsCard(
+    items: List<TransactionDetail>,
+    currency: String,
+    onClick: (TransactionDetail) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val scheme = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(20.dp)
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(scheme.surface)
+            .border(0.5.dp, scheme.outline.copy(alpha = 0.35f), shape)
+    ) {
+        items.forEachIndexed { index, item ->
+            if (index > 0) {
+                HorizontalDivider(
+                    modifier = Modifier.padding(start = 59.dp),
+                    thickness = 0.5.dp,
+                    color = scheme.outlineVariant
+                )
             }
+            HistoryRow(item = item, currency = currency, onClick = { onClick(item) })
         }
     }
 }
 
 /** A single transaction: tinted icon tile, name, "Category . Account", amount. */
 @Composable
-private fun HistoryRow(item: TransactionDetail, currency: String, onClick: () -> Unit) {
+internal fun HistoryRow(item: TransactionDetail, currency: String, onClick: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     val tx = item.transaction
     val isTransfer = tx.type == TransactionType.TRANSFER
@@ -476,13 +491,13 @@ private fun HistoryRow(item: TransactionDetail, currency: String, onClick: () ->
         Column(Modifier.weight(1f)) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp, fontWeight = FontWeight.Medium),
+                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.5.sp, fontWeight = FontWeight.Medium),
                 color = scheme.onSurface,
                 maxLines = 1
             )
             Text(
                 text = subtitle,
-                style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp),
+                style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp),
                 color = scheme.onSurfaceVariant,
                 maxLines = 1
             )
@@ -490,7 +505,7 @@ private fun HistoryRow(item: TransactionDetail, currency: String, onClick: () ->
         Spacer(Modifier.width(10.dp))
         Text(
             text = sign + CurrencyFormatter.format(tx.amount, currency),
-            style = financialAmountStyle(fontSize = 14.sp, fontWeight = FontWeight.Medium),
+            style = financialAmountStyle(fontSize = 14.5.sp, fontWeight = FontWeight.Medium),
             color = amountColor,
             maxLines = 1
         )
@@ -524,7 +539,7 @@ private fun HistorySearchField(
             value = query,
             onValueChange = onQueryChange,
             singleLine = true,
-            textStyle = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp, color = scheme.onSurface),
+            textStyle = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.5.sp, color = scheme.onSurface),
             cursorBrush = SolidColor(scheme.primary),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
             modifier = Modifier.weight(1f).testTag("transactions_search_input"),
@@ -533,7 +548,7 @@ private fun HistorySearchField(
                     if (query.isEmpty()) {
                         Text(
                             text = "Search note, category, account...",
-                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp),
+                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.5.sp),
                             color = scheme.onSurfaceVariant.copy(alpha = 0.7f),
                             maxLines = 1
                         )

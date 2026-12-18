@@ -215,7 +215,7 @@ fun VoiceExpenseBottomSheet(
                         )
                         Text(
                             text = "Natural language expense logging",
-                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp),
+                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp),
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
@@ -282,7 +282,7 @@ fun VoiceExpenseBottomSheet(
 
             Text(
                 text = if (isListening) "Listening... Speak naturally" else "Tap mic to speak or select template",
-                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold, fontSize = 13.sp),
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold, fontSize = 14.sp),
                 color = if (isListening) RoyalGold else MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center
             )
@@ -305,7 +305,7 @@ fun VoiceExpenseBottomSheet(
                 placeholder = {
                     Text(
                         "e.g. 'Spent 450 for lunch at Starbucks with HDFC'",
-                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
+                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
                     )
                 },
@@ -373,7 +373,7 @@ fun VoiceExpenseBottomSheet(
                             Spacer(modifier = Modifier.width(5.dp))
                             Text(
                                 text = sample,
-                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp, fontWeight = FontWeight.Medium),
+                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp, fontWeight = FontWeight.Medium),
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                         }
@@ -410,7 +410,7 @@ fun VoiceExpenseBottomSheet(
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(
                                         text = "AI Interpreted Transaction",
-                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold, fontSize = 12.5.sp),
+                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold, fontSize = 13.sp),
                                         color = RoyalGold
                                     )
                                 }
@@ -471,7 +471,7 @@ fun VoiceExpenseBottomSheet(
                                         Spacer(modifier = Modifier.width(6.dp))
                                         Text(
                                             text = parsed.matchedCategory?.name ?: "Expense",
-                                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold, fontSize = 11.5.sp),
+                                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp),
                                             maxLines = 1
                                         )
                                     }
@@ -496,7 +496,7 @@ fun VoiceExpenseBottomSheet(
                                         Spacer(modifier = Modifier.width(6.dp))
                                         Text(
                                             text = parsed.matchedAccount?.name ?: "Default Account",
-                                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold, fontSize = 11.5.sp),
+                                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp),
                                             maxLines = 1
                                         )
                                     }
@@ -529,7 +529,7 @@ fun VoiceExpenseBottomSheet(
                                         Spacer(modifier = Modifier.width(6.dp))
                                         Text(
                                             text = parsed.merchantOrNote.ifBlank { "No note" },
-                                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp),
+                                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp),
                                             maxLines = 1
                                         )
                                     }
@@ -555,7 +555,7 @@ fun VoiceExpenseBottomSheet(
                                             Spacer(modifier = Modifier.width(6.dp))
                                             Text(
                                                 text = book.name,
-                                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium, fontSize = 11.5.sp),
+                                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium, fontSize = 12.5.sp),
                                                 maxLines = 1
                                             )
                                         }

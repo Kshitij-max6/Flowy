@@ -199,7 +199,7 @@ fun AddTransactionScreen(
             Spacer(Modifier.width(12.dp))
             Text(
                 text = if (isEdit) "Edit transaction" else "New transaction",
-                style = MaterialTheme.typography.titleMedium.copy(fontSize = 16.sp, fontWeight = FontWeight.Medium),
+                style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp, fontWeight = FontWeight.Medium),
                 color = scheme.onSurface
             )
         }
@@ -258,7 +258,7 @@ fun AddTransactionScreen(
                 ) {
                     Text(
                         text = uiState.defaultCurrency,
-                        style = MaterialTheme.typography.titleLarge.copy(fontSize = 20.sp, fontWeight = FontWeight.Normal),
+                        style = MaterialTheme.typography.titleLarge.copy(fontSize = 22.sp, fontWeight = FontWeight.Normal),
                         color = scheme.onSurfaceVariant
                     )
                     Spacer(Modifier.width(6.dp))
@@ -267,7 +267,7 @@ fun AddTransactionScreen(
                         onValueChange = { viewModel.onAmountChanged(it) },
                         singleLine = true,
                         textStyle = MaterialTheme.typography.headlineMedium.copy(
-                            fontSize = 30.sp,
+                            fontSize = 32.sp,
                             fontWeight = FontWeight.Medium,
                             letterSpacing = (-0.8).sp,
                             color = scheme.onSurface
@@ -281,7 +281,7 @@ fun AddTransactionScreen(
                                     Text(
                                         text = "0",
                                         style = MaterialTheme.typography.headlineMedium.copy(
-                                            fontSize = 30.sp,
+                                            fontSize = 32.sp,
                                             fontWeight = FontWeight.Medium,
                                             color = scheme.onSurfaceVariant.copy(alpha = 0.35f)
                                         )
@@ -319,7 +319,7 @@ fun AddTransactionScreen(
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Icon(Icons.Default.Mic, contentDescription = "Voice dictation", tint = scheme.primary, modifier = Modifier.size(13.dp))
-                    Text("Voice add", style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, fontWeight = FontWeight.Medium), color = scheme.primary)
+                    Text("Voice add", style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.5.sp, fontWeight = FontWeight.Medium), color = scheme.primary)
                 }
             }
             Surface16(Modifier.fillMaxWidth()) {
@@ -333,7 +333,7 @@ fun AddTransactionScreen(
                         value = uiState.noteInput,
                         onValueChange = { viewModel.onNoteChanged(it) },
                         singleLine = true,
-                        textStyle = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp, color = scheme.onSurface),
+                        textStyle = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.5.sp, color = scheme.onSurface),
                         cursorBrush = SolidColor(scheme.primary),
                         modifier = Modifier.weight(1f).testTag("description_text_field"),
                         decorationBox = { inner ->
@@ -341,7 +341,7 @@ fun AddTransactionScreen(
                                 if (uiState.noteInput.isEmpty()) {
                                     Text(
                                         text = "e.g. Coffee, Dinner, Petrol, Electricity bill",
-                                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp),
+                                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.5.sp),
                                         color = scheme.onSurfaceVariant.copy(alpha = 0.6f),
                                         maxLines = 1
                                     )
@@ -457,7 +457,7 @@ fun AddTransactionScreen(
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.testTag("category_suggested_label")) {
                             Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = scheme.primary, modifier = Modifier.size(12.dp))
                             Spacer(Modifier.width(3.dp))
-                            Text("Suggested", style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp), color = scheme.primary)
+                            Text("Suggested", style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.5.sp), color = scheme.primary)
                         }
                         Spacer(Modifier.width(8.dp))
                     }
@@ -498,7 +498,7 @@ fun AddTransactionScreen(
                                 value = uiState.categorySearchQuery,
                                 onValueChange = { viewModel.onCategorySearchChanged(it) },
                                 singleLine = true,
-                                textStyle = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp, color = scheme.onSurface),
+                                textStyle = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp, color = scheme.onSurface),
                                 cursorBrush = SolidColor(scheme.primary),
                                 modifier = Modifier.weight(1f).focusRequester(focusRequester).testTag("category_search_input"),
                                 decorationBox = { inner ->
@@ -506,7 +506,7 @@ fun AddTransactionScreen(
                                         if (uiState.categorySearchQuery.isEmpty()) {
                                             Text(
                                                 "Search categories & subcategories",
-                                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
+                                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
                                                 color = scheme.onSurfaceVariant.copy(alpha = 0.6f),
                                                 maxLines = 1
                                             )
@@ -614,13 +614,13 @@ fun AddTransactionScreen(
                                 Spacer(Modifier.width(9.dp))
                                 Text(
                                     text = activeParent.name,
-                                    style = MaterialTheme.typography.titleSmall.copy(fontSize = 13.sp, fontWeight = FontWeight.Medium),
+                                    style = MaterialTheme.typography.titleSmall.copy(fontSize = 14.sp, fontWeight = FontWeight.Medium),
                                     color = scheme.onSurface
                                 )
                                 if (pickedSub != null) {
                                     Text(
                                         text = "  ›  ${pickedSub.name}",
-                                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp),
+                                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp),
                                         color = scheme.onSurfaceVariant,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
@@ -630,7 +630,7 @@ fun AddTransactionScreen(
                                 Spacer(Modifier.weight(1f))
                                 Text(
                                     text = "${subcategories.size + 1} options",
-                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.5.sp),
                                     color = scheme.onSurfaceVariant,
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(10.dp))
@@ -750,7 +750,7 @@ fun AddTransactionScreen(
             // ---- Receipt --------------------------------------------------------------------------------
             Spacer(Modifier.height(14.dp))
             SectionLabel("Receipt") {
-                Text("Optional", style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp), color = scheme.onSurfaceVariant)
+                Text("Optional", style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.5.sp), color = scheme.onSurfaceVariant)
             }
             if (uiState.attachmentUri != null) {
                 Surface16(Modifier.fillMaxWidth()) {
@@ -777,12 +777,12 @@ fun AddTransactionScreen(
                         Column(Modifier.weight(1f)) {
                             Text(
                                 text = if (uiState.isScanningReceipt) "Scanning receipt..." else "Receipt attached",
-                                style = MaterialTheme.typography.titleSmall.copy(fontSize = 13.sp, fontWeight = FontWeight.Medium),
+                                style = MaterialTheme.typography.titleSmall.copy(fontSize = 14.sp, fontWeight = FontWeight.Medium),
                                 color = scheme.onSurface
                             )
                             Text(
                                 text = uiState.scannedReceiptMessage ?: "Tap the thumbnail to preview",
-                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp),
+                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp),
                                 color = if (uiState.isScanningReceipt) scheme.primary else scheme.onSurfaceVariant
                             )
                         }
@@ -813,7 +813,7 @@ fun AddTransactionScreen(
                     Spacer(Modifier.width(10.dp))
                     Text(
                         text = "Add receipt or bill photo",
-                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp),
+                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
                         color = scheme.onSurface
                     )
                 }
@@ -824,7 +824,7 @@ fun AddTransactionScreen(
                 Text(
                     text = uiState.errorMessage ?: "",
                     color = ExpenseRed,
-                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp, fontWeight = FontWeight.Medium),
+                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp, fontWeight = FontWeight.Medium),
                     modifier = Modifier.testTag("add_transaction_error_text")
                 )
             }
@@ -856,7 +856,7 @@ fun AddTransactionScreen(
             HorizontalDivider(thickness = 0.5.dp, color = scheme.outlineVariant)
             Text(
                 text = summary,
-                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.5.sp),
                 color = scheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -1058,7 +1058,7 @@ private fun SectionLabel(text: String, trailing: @Composable RowScope.() -> Unit
     ) {
         Text(
             text = text,
-            style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp),
+            style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp),
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Spacer(Modifier.weight(1f))
@@ -1162,7 +1162,7 @@ private fun PickChip(
         Text(
             text = text,
             style = MaterialTheme.typography.labelLarge.copy(
-                fontSize = 12.sp,
+                fontSize = 12.5.sp,
                 fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal
             ),
             color = content,
@@ -1197,7 +1197,7 @@ private fun QuickChip(
         }
         Text(
             text = text,
-            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.5.sp, fontWeight = FontWeight.Medium),
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.5.sp, fontWeight = FontWeight.Medium),
             color = if (highlighted) scheme.primary else scheme.onSurface.copy(alpha = 0.85f),
             maxLines = 1
         )
@@ -1219,7 +1219,7 @@ private fun AddChip(onClick: () -> Unit) {
     ) {
         Icon(Icons.Default.Add, contentDescription = null, tint = scheme.primary, modifier = Modifier.size(13.dp))
         Spacer(Modifier.width(3.dp))
-        Text("Add", style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp), color = scheme.primary)
+        Text("Add", style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.5.sp), color = scheme.primary)
     }
 }
 
@@ -1247,13 +1247,13 @@ private fun PickerCard(
         Column {
             Text(
                 text = value,
-                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp, fontWeight = FontWeight.Medium),
+                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp, fontWeight = FontWeight.Medium),
                 color = scheme.onSurface,
                 maxLines = 1
             )
             Text(
                 text = caption,
-                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.5.sp),
                 color = scheme.onSurfaceVariant
             )
         }

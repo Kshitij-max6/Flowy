@@ -40,13 +40,6 @@ class HomeCustomizeViewModel(
                 isVisible = true
             ),
             HomeSectionItem(
-                id = "accounts",
-                title = "Accounts & Net Liquid",
-                description = "Quick view of all account balances and cards",
-                iconName = "AccountBalance",
-                isVisible = true
-            ),
-            HomeSectionItem(
                 id = "recent",
                 title = "Recent Transactions",
                 description = "Latest money flow activity with quick edit access",
@@ -80,7 +73,7 @@ class HomeCustomizeViewModel(
                 val orderKeys = if (settings.homeSectionsOrder.isNotBlank()) {
                     settings.homeSectionsOrder.split(",").map { it.trim() }.filter { it.isNotEmpty() }
                 } else {
-                    listOf("spending", "accounts", "recent", "upcoming", "insight")
+                    listOf("spending", "recent", "upcoming", "insight")
                 }
 
                 val hiddenSet = if (settings.hiddenHomeSections.isNotBlank()) {

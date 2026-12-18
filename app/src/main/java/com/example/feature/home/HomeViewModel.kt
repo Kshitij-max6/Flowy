@@ -28,7 +28,7 @@ data class HomeUiState(
     val recentTransactions: List<TransactionDetail> = emptyList(),
     val upcomingRecurring: List<RecurringDetail> = emptyList(),
     val dailyInsight: SpendingInsight? = null,
-    val sectionsOrder: List<String> = listOf("spending", "accounts", "recent", "upcoming", "insight"),
+    val sectionsOrder: List<String> = listOf("spending", "recent", "upcoming", "insight"),
     val hiddenSections: Set<String> = emptySet(),
     val hideAmounts: Boolean = false,
     val isLoading: Boolean = true
@@ -67,7 +67,7 @@ class HomeViewModel(
                 val orderKeys = if (settings.homeSectionsOrder.isNotBlank()) {
                     settings.homeSectionsOrder.split(",").map { it.trim() }.filter { it.isNotEmpty() }
                 } else {
-                    listOf("spending", "accounts", "recent", "upcoming", "insight")
+                    listOf("spending", "recent", "upcoming", "insight")
                 }
 
                 val hiddenSet = if (settings.hiddenHomeSections.isNotBlank()) {
