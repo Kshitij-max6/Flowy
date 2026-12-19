@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalance
+import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.DonutLarge
 import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.EventRepeat
@@ -81,6 +82,7 @@ private fun iconFor(name: String): ImageVector = when (name) {
     "ReceiptLong" -> Icons.Default.ReceiptLong
     "EventRepeat" -> Icons.Default.EventRepeat
     "Lightbulb" -> Icons.Default.Lightbulb
+    "AccountBalanceWallet" -> Icons.Default.AccountBalanceWallet
     else -> Icons.Default.DonutLarge
 }
 
@@ -156,6 +158,14 @@ fun HomeCustomizeScreen(
                 )
 
                 Text(
+                    text = "Spending ring",
+                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 38.dp, top = 24.dp, bottom = 9.dp)
+                )
+                RingSizeCard(modifier = Modifier.padding(horizontal = 20.dp).premiumEntrance(1))
+
+                Text(
                     text = "Home sections",
                     style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -167,6 +177,82 @@ fun HomeCustomizeScreen(
                     onMove = { from, to -> viewModel.moveSection(from, to) },
                     modifier = Modifier.padding(horizontal = 20.dp).premiumEntrance(1)
                 )
+            }
+        }
+    }
+}
+
+/** Slider for the size of the spending ring on Home, with a live miniature of the ring. */
+@Composable
+private fun RingSizeCard(modifier: Modifier = Modifier) {
+    val scheme = MaterialTheme.colorScheme
+    val context = androidx.compose.ui.platform.LocalContext.current
+    androidx.compose.runtime.remember(context) { HomeRingPrefs.load(context) }
+    val size = HomeRingPrefs.sizeDp
+    val sizeValue = size
+    val previewDp = (size / HomeRingPrefs.DEFAULT_SIZE * 64f).coerceIn(40f, 80f)
+    val track = scheme.surfaceVariant
+    val arc = com.example.ui.theme.WarningAmber
+
+    PremiumCard(modifier = modifier.fillMaxWidth().testTag("ring_size_card"), corner = 24.dp) {
+        Column(Modifier.fillMaxWidth().padding(18.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(84.dp), contentAlignment = Alignment.Center) {
+                    androidx.compose.foundation.Canvas(Modifier.size(previewDp.dp)) {
+                        val stroke = sizeValue * 0.0625f / 224f * 64f * 0.95f
+                        val strokePx = stroke.dp.toPx().coerceAtLeast(3.dp.toPx())
+                        val inset = strokePx / 2f
+                        val d = this.size.minDimension - strokePx
+                        drawArc(
+                            color = track, startAngle = -90f, sweepAngle = 360f, useCenter = false,
+                            topLeft = androidx.compose.ui.geometry.Offset(inset, inset),
+                            size = androidx.compose.ui.geometry.Size(d, d),
+                            style = androidx.compose.ui.graphics.drawscope.Stroke(strokePx)
+                        )
+                        drawArc(
+                            color = arc, startAngle = -90f, sweepAngle = 223f, useCenter = false,
+                            topLeft = androidx.compose.ui.geometry.Offset(inset, inset),
+                            size = androidx.compose.ui.geometry.Size(d, d),
+                            style = androidx.compose.ui.graphics.drawscope.Stroke(
+                                strokePx, cap = androidx.compose.ui.graphics.StrokeCap.Round
+                            )
+                        )
+                    }
+                }
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Ring size", style = MaterialTheme.typography.titleMedium, color = scheme.onSurface)
+                    Text(
+                        text = "${size.toInt()} dp" + if (size.toInt() == HomeRingPrefs.DEFAULT_SIZE.toInt()) "  \u00B7  default" else "",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = scheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 2.dp)
+                    )
+                }
+                if (size.toInt() != HomeRingPrefs.DEFAULT_SIZE.toInt()) {
+                    Text(
+                        text = "Reset",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = scheme.primary,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(percent = 50))
+                            .pressable(pressedScale = 0.96f, onClick = { HomeRingPrefs.reset(context) })
+                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                            .testTag("ring_size_reset")
+                    )
+                }
+            }
+            androidx.compose.material3.Slider(
+                value = size,
+                onValueChange = { HomeRingPrefs.preview(it) },
+                onValueChangeFinished = { HomeRingPrefs.persist(context) },
+                valueRange = HomeRingPrefs.MIN_SIZE..HomeRingPrefs.MAX_SIZE,
+                modifier = Modifier.padding(top = 6.dp).testTag("ring_size_slider")
+            )
+            Row(Modifier.fillMaxWidth()) {
+                Text("Smaller", style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
+                Spacer(Modifier.weight(1f))
+                Text("Larger", style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
             }
         }
     }

@@ -6,6 +6,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -51,7 +53,9 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -107,6 +111,9 @@ fun HomeScreen(
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    remember(context) { HomeRingPrefs.load(context) }
+    val ringSize = HomeRingPrefs.sizeDp.dp
 
     // The entrance plays once per session; scrolling back never replays it.
     var introDone by rememberSaveable { mutableStateOf(false) }
@@ -204,6 +211,7 @@ fun HomeScreen(
                                     spent = uiState.todaySpending,
                                     budget = uiState.dailyBudget,
                                     currency = uiState.defaultCurrency,
+                                    ringSize = ringSize,
                                     onClick = onNavigateToBudgets
                                 )
                                 Spacer(Modifier.height(10.dp))
@@ -275,6 +283,36 @@ fun HomeScreen(
                         }
                     }
 
+                    "account_cards" -> {
+                        if (uiState.accounts.isNotEmpty()) {
+                            item(key = "header_accounts_section") {
+                                HomeSectionLabel(
+                                    title = "Accounts",
+                                    actionTitle = "Manage",
+                                    onAction = onNavigateToAccounts
+                                )
+                            }
+                            item(key = "section_accounts_row") {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .horizontalScroll(rememberScrollState())
+                                        .padding(horizontal = 16.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    uiState.accounts.forEach { account ->
+                                        AccountMiniCard(
+                                            name = account.name,
+                                            balance = CurrencyFormatter.format(account.balance, uiState.defaultCurrency),
+                                            onClick = onNavigateToAccounts,
+                                            modifier = Modifier.testTag("home_account_${account.id}")
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
                     "insight" -> {
                         uiState.dailyInsight?.let { insight ->
                             item(key = "section_insight") {
@@ -311,11 +349,15 @@ private fun HomeSpendingRing(
     spent: Double,
     budget: Double,
     currency: String,
+    ringSize: Dp,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val scheme = MaterialTheme.colorScheme
     val reduce = LocalReduceMotion.current
+    // Stroke and the centre figure follow the chosen size (at the default 224dp: 14dp stroke).
+    val strokeDp = (ringSize.value * 0.0625f).coerceIn(8f, 18f)
+    val amountSp = (ringSize.value * 0.15f).coerceIn(22f, 42f)
     val fraction = if (budget > 0) (spent / budget).coerceAtLeast(0.0) else 0.0
     val target = fraction.coerceAtMost(1.0).toFloat()
     val ringColor by animateColorAsState(
@@ -336,14 +378,14 @@ private fun HomeSpendingRing(
 
     Box(
         modifier = modifier
-            .size(176.dp)
+            .size(ringSize)
             .clip(CircleShape)
             .pressable(pressedScale = 0.98f, role = Role.Button, onClick = onClick)
             .testTag("home_spending_ring"),
         contentAlignment = Alignment.Center
     ) {
         Canvas(Modifier.fillMaxSize()) {
-            val stroke = 9.dp.toPx()
+            val stroke = strokeDp.dp.toPx()
             val inset = stroke / 2f + 3.dp.toPx()
             val diameter = size.minDimension - inset * 2
             val topLeft = Offset((size.width - diameter) / 2f, (size.height - diameter) / 2f)
@@ -374,7 +416,7 @@ private fun HomeSpendingRing(
                 val center = Offset(size.width / 2f, size.height / 2f)
                 drawCircle(
                     color = Color.White,
-                    radius = 2.6.dp.toPx(),
+                    radius = (strokeDp * 0.3f).coerceAtLeast(2.6f).dp.toPx(),
                     center = Offset(
                         center.x + (radius * cos(angle)).toFloat(),
                         center.y + (radius * sin(angle)).toFloat()
@@ -390,7 +432,7 @@ private fun HomeSpendingRing(
             )
             Text(
                 text = CurrencyFormatter.format(spent, currency),
-                style = heroBalanceStyle(fontSize = 30.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.8).sp),
+                style = heroBalanceStyle(fontSize = amountSp.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.8).sp),
                 color = scheme.onSurface,
                 maxLines = 1
             )
@@ -525,6 +567,46 @@ private fun UpcomingCard(
                 )
             }
         }
+    }
+}
+
+/** Small account card: name with a dot, and the balance. */
+@Composable
+private fun AccountMiniCard(
+    name: String,
+    balance: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val scheme = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(16.dp)
+    Column(
+        modifier = modifier
+            .width(136.dp)
+            .clip(shape)
+            .background(scheme.surface)
+            .androidBorder(shape)
+            .pressable(pressedScale = 0.98f, role = Role.Button, onClick = onClick)
+            .padding(horizontal = 13.dp, vertical = 12.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(6.dp).clip(CircleShape).background(scheme.primary))
+            Spacer(Modifier.width(6.dp))
+            Text(
+                text = name,
+                style = MaterialTheme.typography.bodySmall,
+                color = scheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = balance,
+            style = financialAmountStyle(fontSize = 14.5.sp, fontWeight = FontWeight.Medium),
+            color = scheme.onSurface,
+            maxLines = 1
+        )
     }
 }
 

@@ -59,6 +59,13 @@ class HomeCustomizeViewModel(
                 description = "Actionable financial highlights and trend alerts",
                 iconName = "Lightbulb",
                 isVisible = true
+            ),
+            HomeSectionItem(
+                id = "account_cards",
+                title = "Accounts",
+                description = "Balance cards for each of your accounts. Off by default.",
+                iconName = "AccountBalanceWallet",
+                isVisible = false
             )
         )
     }
@@ -95,7 +102,7 @@ class HomeCustomizeViewModel(
                 // Add any missing sections at the end
                 ALL_AVAILABLE_SECTIONS.forEach { item ->
                     if (orderedList.none { it.id == item.id }) {
-                        orderedList.add(item.copy(isVisible = !hiddenSet.contains(item.id)))
+                        orderedList.add(item.copy(isVisible = item.isVisible && !hiddenSet.contains(item.id)))
                     }
                 }
 
